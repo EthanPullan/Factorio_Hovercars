@@ -225,7 +225,7 @@ add_on("jet-car-tesla", "tesla-weapons", "tesla-weapons", 1000, {})
 add_on("jet-car-storm-charging", "lightning-collector", "lightning-collector", 500, {})
 add_on("jet-car-plating", "metallurgic-science-pack", "tungsten-steel", 1000, {{"metallurgic-science-pack", 1}})
 add_on(
-  "jet-car-fusion", "fusion-reactor-equipment", "fusion-reactor-equipment", 2000, packs_of("fusion-reactor-equipment")
+  "jet-car-fusion", "fusion-reactor-equipment", "fusion-reactor", 2000, packs_of("fusion-reactor-equipment")
 )
 add_on("jet-car-autonomous-targeting", "spidertron", "gun-turret", 2000, packs_of("spidertron"))
 
