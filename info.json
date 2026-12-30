@@ -1,0 +1,9 @@
+{
+  "name": "factorio-hovercars",
+  "version": "0.1.0",
+  "title": "Factorio Hovercars",
+  "author": "EthanPullan",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1", "space-age >= 2.1"],
+  "description": "Adds a hover car, unlocked after mech armor, that flies over water, cliffs and buildings."
+}
