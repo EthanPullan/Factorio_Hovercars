@@ -78,3 +78,81 @@ local railgun_recipe = {
 table.insert(data.raw["technology"]["railgun"].effects, {type = "unlock-recipe", recipe = "hover-car-railgun"})
 
 data:extend({grid, car, item, recipe, technology, railgun_car, railgun_item, railgun_recipe})
+
+-- Autonomous targeting: a base game gun turret, invisible and untouchable, that
+-- control.lua keeps on top of the car. It fires the car's machine gun rounds.
+
+local turret = table.deepcopy(data.raw["ammo-turret"]["gun-turret"])
+local empty = {
+  filename = "__core__/graphics/empty.png",
+  width = 1,
+  height = 1,
+  direction_count = 1
+}
+turret.name = "hover-car-turret"
+turret.localised_name = {"entity-name.hover-car"}
+turret.hidden = true
+turret.flags = {"placeable-off-grid", "not-on-map", "not-blueprintable", "not-deconstructable"}
+turret.selectable_in_game = false
+turret.minable = nil
+turret.fast_replaceable_group = nil
+turret.next_upgrade = nil
+turret.corpse = nil
+turret.dying_explosion = nil
+turret.collision_mask = {layers = {}}
+turret.is_military_target = false
+turret.alert_when_attacking = false
+turret.heating_energy = nil -- must not freeze on Aquilo
+turret.circuit_connector = nil
+turret.circuit_wire_max_distance = nil
+turret.water_reflection = nil
+turret.preparing_sound = nil
+turret.folding_sound = nil
+turret.graphics_set = {}
+turret.folded_animation = empty
+turret.preparing_animation = nil
+turret.prepared_animation = nil
+turret.attacking_animation = nil
+turret.folding_animation = nil
+turret.attack_parameters = table.deepcopy(data.raw["gun"]["vehicle-machine-gun"].attack_parameters)
+
+local spidertron_technology = data.raw["technology"]["spidertron"]
+local targeting = {
+  type = "technology",
+  name = "hover-car-autonomous-targeting",
+  icon = spidertron_technology.icon,
+  icon_size = spidertron_technology.icon_size,
+  prerequisites = {"hover-car", "spidertron"},
+  effects = {
+    {type = "nothing", effect_description = {"technology-effect.hover-car-autonomous-targeting"}}
+  },
+  unit = table.deepcopy(spidertron_technology.unit)
+}
+targeting.unit.count = 2000
+-- Spidertron's science packs, plus any the hover car needs on top.
+local has_pack = {}
+for _, pack in pairs(targeting.unit.ingredients) do has_pack[pack[1]] = true end
+for _, pack in pairs(technology.unit.ingredients) do
+  if not has_pack[pack[1]] then table.insert(targeting.unit.ingredients, table.deepcopy(pack)) end
+end
+
+data:extend({turret, targeting})
+
+-- Bigger trunks for higher qualities. The game does not scale a car's inventory, so
+-- each quality gets its own hidden car, which control.lua swaps in when one is placed.
+-- The growth matches chests: 30% per level.
+for _, base in pairs({car, railgun_car}) do
+  for _, quality in pairs(data.raw["quality"]) do
+    if quality.level > 0 then
+      local bigger = table.deepcopy(base)
+      local multiplier = quality.inventory_size_multiplier or quality.default_multiplier or 1 + 0.3 * quality.level
+      bigger.name = base.name .. "-" .. quality.name
+      bigger.localised_name = {"entity-name." .. base.name}
+      bigger.localised_description = {"entity-description." .. base.name}
+      bigger.inventory_size = math.floor(base.inventory_size * multiplier)
+      bigger.placeable_by = {item = base.name, count = 1}
+      bigger.hidden = true
+      data:extend({bigger})
+    end
+  end
+end
