@@ -11,8 +11,8 @@
 --
 -- Add-ons. Tungsten plating undoes part of the physical damage a car takes. Storm
 -- charging gives cars on Fulgora a chance to fill their batteries during a storm. The
--- fusion drive gives every car a larger grid with a fixed reactor in it, and no more need
--- for fuel.
+-- fusion drive adds a bay with a fixed reactor to every car's grid, and ends the need for
+-- fuel.
 --
 -- Landing. A car that stops over clear ground lands, and takes off when it moves. The
 -- hull never changes; the script draws the parts that do: the shadow slides under the
@@ -69,6 +69,8 @@ local STORM_CHARGE = 0.2 -- share of each battery's capacity
 local FUSION_TECHNOLOGY = "jet-car-fusion"
 local FUSION_REACTOR = "jet-car-fusion-reactor"
 local REACTOR_SIZE = 4 -- grid squares along each side
+local BAY_WIDTH = 5 -- columns on the right of the grid
+local BAY_COVER = "jet-car-reactor-bay-" -- fills the bay around the reactor
 local FUSION_FUEL = "nuclear-fuel" -- the reactor drives the car as well as this does
 local FUEL_CHECK_TICKS = 15
 
@@ -106,8 +108,8 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   health (as of the last tick), and route (list of positions) while the remote is
 --   flying the car.
 -- storage.lent_colors: player index -> {car, lent, own} while a player is in a car.
--- storage.reactor_takers: player index -> quality of the built-in reactor they took out
---   of a car this tick.
+-- storage.bay_takers: player index -> {name, quality} of the fixed equipment they took
+--   out of a reactor bay this tick.
 -- storage.selections: player index -> unit number -> circle drawn around a car that
 --   player selected with the remote.
 
@@ -334,36 +336,86 @@ local function run_on_fusion(car)
   car.burner.remaining_burning_fuel = prototypes.item[FUSION_FUEL].fuel_value
 end
 
--- Puts the built-in reactor in a corner of the grid, if it is not there yet.
-local function install_reactor(grid, quality)
+local function is_fixed(name)
+  return name == FUSION_REACTOR or name:find(BAY_COVER, 1, true) == 1
+end
+
+local function has_equipment(grid, name)
   for _, equipment in pairs(grid.equipment) do
-    if equipment.name == FUSION_REACTOR then return end
+    if equipment.name == name then return true end
   end
-  local corner = {grid.width - REACTOR_SIZE, grid.height - REACTOR_SIZE}
-  if not grid.put{name = FUSION_REACTOR, quality = quality, position = corner} then
-    grid.put{name = FUSION_REACTOR, quality = quality} -- wherever there is room
+  return false
+end
+
+local function bay_position(grid)
+  return {
+    x = grid.width - REACTOR_SIZE,
+    y = math.floor((grid.height - REACTOR_SIZE) / 2) -- the same in data.lua
+  }
+end
+
+-- Puts the reactor and the cover around it in their bay, where they are missing.
+local function fill_bay(grid, quality)
+  -- Cars from 0.8.0 had a square grid with a reactor and no bay. The game may keep it.
+  local cover = BAY_COVER .. grid.height
+  if grid.width > grid.height and prototypes.equipment[cover] and not has_equipment(grid, cover) then
+    grid.put{name = cover, quality = quality, position = {x = grid.width - BAY_WIDTH, y = 0}}
+  end
+  if not has_equipment(grid, FUSION_REACTOR) then
+    local reactor = {name = FUSION_REACTOR, quality = quality, position = bay_position(grid)}
+    if not grid.put(reactor) then
+      reactor.position = nil
+      grid.put(reactor)
+    end
   end
 end
 
-script.on_event(defines.events.on_equipment_removed, function(event)
-  if event.equipment == FUSION_REACTOR and event.grid.valid then
-    install_reactor(event.grid, event.quality)
+-- Gives a piece of equipment to the car's trunk, or drops it when that is full.
+local function store_equipment(car, equipment)
+  local item = {name = equipment.prototype.take_result.name, count = 1, quality = equipment.quality}
+  if car.get_inventory(defines.inventory.car_trunk).insert(item) == 0 then
+    car.surface.spill_item_stack{position = car.position, stack = item}
   end
+end
+
+local function install_bay(car)
+  local grid = car.grid
+  if grid.width > grid.height then
+    -- Clear the bay of a car from 0.8.0, whose grid had no bay.
+    for _, equipment in pairs(grid.equipment) do
+      if equipment.name == FUSION_REACTOR then
+        local bay = bay_position(grid)
+        if equipment.position.x ~= bay.x or equipment.position.y ~= bay.y then
+          grid.move{equipment = equipment, position = bay}
+        end
+      elseif not is_fixed(equipment.name) and equipment.type ~= "equipment-ghost"
+        and equipment.position.x + equipment.shape.width > grid.width - BAY_WIDTH then
+        store_equipment(car, equipment)
+        grid.take{equipment = equipment}
+      end
+    end
+  end
+  fill_bay(grid, car.quality)
+end
+
+script.on_event(defines.events.on_equipment_removed, function(event)
+  if is_fixed(event.equipment) and event.grid.valid then fill_bay(event.grid, event.quality) end
 end)
 
 script.on_event(defines.events.on_player_removed_equipment, function(event)
-  if event.equipment == FUSION_REACTOR then storage.reactor_takers[event.player_index] = event.quality end
+  if not is_fixed(event.equipment) then return end
+  storage.bay_takers[event.player_index] = {name = event.equipment, quality = event.quality}
 end)
 
--- The reactor is back in its grid, so the one in the player's hands has to go.
-local function take_back_reactors()
-  for index, quality in pairs(storage.reactor_takers) do
-    storage.reactor_takers[index] = nil
+-- What was taken is back in its bay, so the one in the player's hands has to go.
+local function take_back()
+  for index, taken in pairs(storage.bay_takers) do
+    storage.bay_takers[index] = nil
     local player = game.get_player(index)
     local cursor = player and player.cursor_stack
-    if cursor and cursor.valid_for_read and cursor.name == FUSION_REACTOR then cursor.clear() end
-    local held = player and player.get_item_count{name = FUSION_REACTOR, quality = quality} or 0
-    if held > 0 then player.remove_item{name = FUSION_REACTOR, quality = quality, count = held} end
+    if cursor and cursor.valid_for_read and cursor.name == taken.name then cursor.clear() end
+    local held = player and player.get_item_count(taken) or 0
+    if held > 0 then player.remove_item{name = taken.name, quality = taken.quality, count = held} end
   end
 end
 
@@ -644,27 +696,16 @@ local function move_contents(from, to)
   end
 end
 
--- Equipment keeps its place where it can. The reactor may be in the way, so the rest goes
--- wherever there is room, then to the trunk, then on the ground.
 local function move_equipment(from, to)
-  if has_fusion_drive(to) and not has_fusion_drive(from) then install_reactor(to.grid, to.quality) end
-  local homeless = {}
-  local function move(equipment, position)
-    local copy = to.grid.put{name = equipment.name, quality = equipment.quality, position = position}
-    if not copy then return false end
-    if equipment.energy > 0 then copy.energy = equipment.energy end
-    if equipment.shield > 0 then copy.shield = equipment.shield end
-    return true
-  end
   for _, equipment in pairs(from.grid.equipment) do
-    if not move(equipment, equipment.position) then table.insert(homeless, equipment) end
-  end
-  for _, equipment in pairs(homeless) do
-    if equipment.type ~= "equipment-ghost" and not move(equipment) then
-      local item = {name = equipment.prototype.take_result.name, count = 1, quality = equipment.quality}
-      if to.get_inventory(defines.inventory.car_trunk).insert(item) == 0 then
-        to.surface.spill_item_stack{position = to.position, stack = item}
-      end
+    local copy = to.grid.put{
+      name = equipment.name, quality = equipment.quality, position = equipment.position
+    }
+    if copy then
+      if equipment.energy > 0 then copy.energy = equipment.energy end
+      if equipment.shield > 0 then copy.shield = equipment.shield end
+    elseif not is_fixed(equipment.name) and equipment.type ~= "equipment-ghost" then
+      store_equipment(to, equipment)
     end
   end
 end
@@ -770,7 +811,7 @@ end
 
 local function set_up_version(car)
   car = swap(car, version_with(car, fitted_gun(car)))
-  if has_fusion_drive(car) then install_reactor(car.grid, car.quality) end
+  if has_fusion_drive(car) then install_bay(car) end
   set_up(car)
 end
 
@@ -778,7 +819,7 @@ local function set_up_all()
   storage.mounts = storage.mounts or {}
   storage.selections = storage.selections or {}
   storage.lent_colors = storage.lent_colors or {}
-  storage.reactor_takers = storage.reactor_takers or {}
+  storage.bay_takers = storage.bay_takers or {}
   for _, surface in pairs(game.surfaces) do
     for _, car in pairs(surface.find_entities_filtered{type = "car"}) do
       if is_jet_car(car) then set_up_version(car) end
@@ -796,7 +837,7 @@ end)
 
 script.on_event(defines.events.on_tick, function(event)
   collect_colors()
-  take_back_reactors()
+  take_back()
   for id, mount in pairs(storage.mounts) do
     local car = mount.car
     if not car.valid then

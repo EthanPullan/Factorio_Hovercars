@@ -134,26 +134,66 @@ technology.unit.count = 1000
 --   jet-car [-fusion] [-railgun or -tesla] [-quality]
 -- control.lua swaps in the right one. All of them look and are called the same.
 
--- The fusion drive's larger grid. A car picked up keeps its grid in the item, and the
--- plain item's car has no room for a larger one, so these cars have an item of their own.
-local large_grid = table.deepcopy(grid)
-large_grid.name = "jet-car-fusion-equipment-grid"
-large_grid.width = 7
-large_grid.height = 7
-large_grid.equipment_categories = {"armor", "jet-car-reactor"}
+-- The fusion drive's grid: the normal one, with a bay for a fixed reactor on its right.
+-- The bay is five columns wide: an empty one, then the reactor's four. A car picked up
+-- keeps its grid in the item, and the plain item's car has no room for a bay, so these
+-- cars have an item of their own.
+local BAY_WIDTH = 5
+local REACTOR_SIZE = 4
 
--- The reactor built into them. Its category keeps it out of every other grid, and
+local fusion_grid = table.deepcopy(grid)
+fusion_grid.name = "jet-car-fusion-equipment-grid"
+fusion_grid.width = grid.width + BAY_WIDTH
+fusion_grid.equipment_categories = {"armor", "jet-car-reactor"}
+
+-- What is fixed in the bay. The category keeps it out of every other grid, and
 -- control.lua puts it back if someone takes it out.
+local function add_fixed_equipment(equipment)
+  equipment.categories = {"jet-car-reactor"}
+  equipment.take_result = equipment.name
+  local held = table.deepcopy(data.raw["item"]["fusion-reactor-equipment"])
+  held.name = equipment.name
+  held.localised_name = equipment.localised_name
+  held.place_as_equipment_result = equipment.name
+  held.hidden = true
+  held.auto_recycle = false
+  data:extend({equipment, held})
+end
+
+data:extend({{type = "equipment-category", name = "jet-car-reactor"}})
+
 local reactor = table.deepcopy(data.raw["generator-equipment"]["fusion-reactor-equipment"])
 reactor.name = "jet-car-fusion-reactor"
-reactor.categories = {"jet-car-reactor"}
-reactor.take_result = "jet-car-fusion-reactor"
+add_fixed_equipment(reactor)
 
-local reactor_item = table.deepcopy(data.raw["item"]["fusion-reactor-equipment"])
-reactor_item.name = "jet-car-fusion-reactor"
-reactor_item.place_as_equipment_result = "jet-car-fusion-reactor"
-reactor_item.hidden = true
-reactor_item.auto_recycle = false
+-- Quality makes the grid taller, so there is a cover for each height. It fills the bay
+-- around the reactor. It is belt immunity because every equipment must be something, and
+-- the car is immune already.
+local covered_heights = {}
+for _, quality in pairs(data.raw["quality"]) do
+  local height = grid.height + (quality.equipment_grid_height_bonus or quality.level)
+  if not covered_heights[height] then
+    covered_heights[height] = true
+    local reactor_top = math.floor((height - REACTOR_SIZE) / 2) -- the same in control.lua
+    local points = {}
+    for y = 0, height - 1 do
+      for x = 0, BAY_WIDTH - 1 do
+        local in_reactor = x >= BAY_WIDTH - REACTOR_SIZE and y >= reactor_top and y < reactor_top + REACTOR_SIZE
+        if not in_reactor then table.insert(points, {x, y}) end
+      end
+    end
+    local cover = table.deepcopy(data.raw["belt-immunity-equipment"]["belt-immunity-equipment"])
+    cover.name = "jet-car-reactor-bay-" .. height
+    cover.localised_name = {"equipment-name.jet-car-reactor-bay"}
+    cover.localised_description = {"equipment-description.jet-car-reactor-bay"}
+    cover.sprite = {filename = "__core__/graphics/empty.png", width = 1, height = 1}
+    cover.background_color = {0.08, 0.08, 0.08}
+    cover.background_border_color = {0.08, 0.08, 0.08}
+    cover.shape = {type = "manual", width = BAY_WIDTH, height = height, points = points}
+    cover.energy_consumption = "1W"
+    add_fixed_equipment(cover)
+  end
+end
 
 local fusion_item = table.deepcopy(item)
 fusion_item.name = "jet-car-fusion"
@@ -172,8 +212,7 @@ railgun_item.icons = {
 }
 railgun_item.icon = nil
 
-data:extend({{type = "equipment-category", name = "jet-car-reactor"}, reactor, reactor_item})
-data:extend({grid, large_grid, car, item, fusion_item, railgun_item, recipe, technology})
+data:extend({grid, fusion_grid, car, item, fusion_item, railgun_item, recipe, technology})
 
 local function add_version(name, fusion, gun, inventory_size)
   local version = table.deepcopy(car)
@@ -184,7 +223,7 @@ local function add_version(name, fusion, gun, inventory_size)
   version.inventory_size = inventory_size
   version.placeable_by = {{item = "jet-car", count = 1}}
   if fusion then
-    version.equipment_grid = large_grid.name
+    version.equipment_grid = fusion_grid.name
     version.minable.result = "jet-car-fusion"
     version.placeable_by = {{item = "jet-car-fusion", count = 1}, {item = "jet-car", count = 1}}
   end

@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.8.1
+Date: 2026-12-30
+  Changes:
+    - The fusion drive's reactor sits in its own bay beside the normal equipment grid, instead of inside a 7x7 grid. The bay fits every quality level, and the equipment area grows with quality as before.
+---------------------------------------------------------------------------------------------------
 Version: 0.8.0
 Date: 2026-12-30
   Features:
