@@ -14,10 +14,11 @@ Needs `pip install bpy pillow numpy` and a copy of the game's
 
     export CAR_DIR=/path/to/car
     cd art
-    for j in id patch jet g0 g1 g2 g3 g4 g5 g6 m0 m1 m2 m3 m4 m5 m6 glow0 glow1 glow2 glow3; do
+    for j in id patch jet g0 g1 g2 g3 g4 g5 g6 m0 m1 m2 m3 m4 m5 m6 rings; do
       python parts.py $j renders 0:64
     done
     python pack.py ../graphics
+    python flames.py ../graphics
     python icons.py ../graphics 54
 
 That is about 1,400 small renders, roughly 12 minutes on 4 cores when run in parallel.

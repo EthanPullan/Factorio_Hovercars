@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import base_car
+import exhaust
 
 ROOT = Path(__file__).resolve().parent.parent
 GRAPHICS = ROOT / "graphics"
@@ -65,15 +66,21 @@ def car(direction, step, colour):
     return image
 
 
-def add_glow(background, direction, flicker, position):
-    glow = np.asarray(frame("glow", direction * 4 + flicker)).astype(np.float32)
+def add_exhaust(background, direction, number, position, look):
+    centre = (position[0] + CENTRE[0], position[1] + CENTRE[1])
+    under = np.asarray(background.convert("RGB")).astype(np.float32) / 255
+    background.paste(from_floats(exhaust.draw(under, look, number, direction, centre)).convert("RGB"))
+
+
+def add_rings(background, direction, position):
+    glow = np.asarray(frame("rings", direction)).astype(np.float32)
     light = Image.fromarray((glow[..., :3] * glow[..., 3:] / 255).astype("uint8"))
     box = (*position, position[0] + SIZE[0], position[1] + SIZE[1])
     under = np.asarray(background.crop(box).convert("RGB")).astype(np.int32)
     background.paste(Image.fromarray(np.clip(under + np.asarray(light), 0, 255).astype("uint8")), box)
 
 
-def draw_car(background, position, direction, step, colour, flicker=0):
+def draw_car(background, position, direction, step, colour, number=0, look="default"):
     """Draw a car with its shadow, which slides away as the wheels fold."""
     height = 1 - step / WHEELS_DOWN
     shadow = from_floats(base_car.shadow(direction))
@@ -82,10 +89,15 @@ def draw_car(background, position, direction, step, colour, flicker=0):
     black.putalpha(alpha)
     slide = round(40 * height)
     background.paste(black, (position[0] + slide, position[1] + slide), black)
+    burning, behind = step == FOLDED, exhaust.placement(direction)[2]
+    if burning and behind:
+        add_exhaust(background, direction, number, position, look)
     image = car(direction, step, colour)
     background.paste(image, position, image)
-    if step == FOLDED:
-        add_glow(background, direction, flicker, position)
+    if burning and not behind:
+        add_exhaust(background, direction, number, position, look)
+    if burning:
+        add_rings(background, direction, position)
 
 
 def ground(width, height, seed=3):
@@ -113,7 +125,7 @@ def landing():
     frames = []
     for number, step in enumerate(steps):
         image = background.copy()
-        draw_car(image, (0, 0), 10, step, ORANGE, number % 4)
+        draw_car(image, (0, 0), 10, step, ORANGE, number)
         frames.append(image.crop((40, 30, 384, 330)))
     palette = frames[0].quantize(255)
     frames = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]

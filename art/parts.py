@@ -67,12 +67,10 @@ def wheels(t,q):
         for d in(-.09,.09): tube((q*.44,y+d,.46),(c[0]-q*lerp(.10,.0,t),y+d*.5,c[2]),.034,'steel')
         coil((q*.46,y,.98),(c[0]-q*lerp(.12,.10,t),y,c[2]+.04),.055)
         h.wheel(c,rot,t,q,r=a['r']-.075,spin=40*t)
-def glow(i):
-    fl=(1,.86,1.08,.93)[i]; hold()
+def rings():               # the lit wheel rings, for additive blending; flames.py paints the exhaust
+    hold()
     for o in new(lambda:(wheels(1,-1),wheels(1,1),jet(1))):
         if o.type=='MESH' and not o.data.materials[0].name.startswith('glow'): o.is_holdout=True
-    p=piv((0,JY,JZ),(TILT,0,0)); cyl((0,0,.37),.185,.01,'core',bev=0,par=p)
-    for r,l in((.20,.95),(.15,.72),(.09,.45)): cyl((0,0,.37+l*fl/2),r,l*fl,'flame',bev=0,r2=.012,par=p,n=48)
 def go(fn,reg,samples,out,dirs,box=False):
     h.reset(); fn(); 
     if not box: tune()
@@ -89,6 +87,6 @@ if __name__=='__main__':
     if job=='id': go(ids,'gear',1,o+'/id',dirs,True); go(lambda:ids(False),'gear',1,o+'/idb',dirs,True)
     elif job=='patch': go(patch,'gear',20,o+'/patch',dirs)
     elif job=='jet': go(lambda:(hold(),jet(0)),'gear',24,o+'/jet',dirs)
-    elif job[:4]=='glow': i=int(job[4]); go(lambda:glow(i),'glow',24,o+f'/glow{i}',dirs)
+    elif job=='rings': go(rings,'gear',24,o+'/rings',dirs)
     elif job[0]=='g': i=int(job[1]); go(lambda:gear(i,False),'gear',20,o+f'/g{i}',dirs)
     elif job[0]=='m': i=int(job[1]); go(lambda:gear(i,True),'gear',12,o+f'/m{i}',dirs,True)

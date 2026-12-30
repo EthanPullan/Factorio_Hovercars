@@ -1,9 +1,11 @@
 """Make the item icon and technology picture: icons.py <out> <direction>"""
 from sheets import *
 from pack import q
+import exhaust
 def comp(k,s,flame=True):
     H,m=hull(k); g,gm=gear(k,s); a=al(al(al(al(H,tinted(m)),turret(k)),g),tinted(gm))
-    gl=glow(k,0); I=gl.max(-1,keepdims=True); t=np.concatenate([gl/np.maximum(I,1e-6),I],-1); return al(a,t) if s==0 and flame else a
+    if not(s==0 and flame): return a
+    gl=np.maximum(rings(k),exhaust.draw(np.zeros((CH,CW,3),np.float32),'default',0,k,(OX,OY))); I=gl.max(-1,keepdims=True); t=np.concatenate([gl/np.maximum(I,1e-6),I],-1); return al(a,t)
 def fit(a,n,pad,trim=None):
     im=Image.fromarray(q(a)); im=im.crop(trim) if trim else im; A=np.asarray(im)[...,3]>20; y,x=np.where(A); im=im.crop((x.min(),y.min(),x.max()+1,y.max()+1))
     z=(n-2*pad)/max(im.size); pm=np.asarray(im).astype(np.float32)/255; pm[...,:3]*=pm[...,3:]

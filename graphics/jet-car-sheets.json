@@ -87,29 +87,90 @@
    ]
   ]
  },
- "glow": {
-  "width": 337,
-  "height": 239,
+ "rings": {
+  "width": 195,
+  "height": 139,
   "columns": 8,
-  "frames": 256,
+  "frames": 64,
   "scale": 0.5,
   "shift_px": [
    2.25,
-   -8.25
+   -7.25
   ],
   "files": [
    [
-    "jet-car-glow-1.png",
-    2696,
-    3824,
-    16
-   ],
-   [
-    "jet-car-glow-2.png",
-    2696,
-    3824,
-    16
+    "jet-car-rings.png",
+    1560,
+    1112,
+    8
    ]
   ]
+ },
+ "exhaust": {
+  "width": 128,
+  "height": 320,
+  "columns": 8,
+  "frames": 16,
+  "scale": 0.5,
+  "shift_px": [
+   0.0,
+   0.0
+  ],
+  "nozzle_px": [
+   64,
+   296
+  ],
+  "looks": {
+   "smoky": [
+    [
+     "jet-car-smoke-smoky.png",
+     "normal"
+    ],
+    [
+     "jet-car-flame-smoky.png",
+     "additive"
+    ]
+   ],
+   "organic": [
+    [
+     "jet-car-smoke-organic.png",
+     "normal"
+    ],
+    [
+     "jet-car-flame-organic.png",
+     "additive"
+    ]
+   ],
+   "solid": [
+    [
+     "jet-car-flame-solid.png",
+     "additive"
+    ]
+   ],
+   "rocket": [
+    [
+     "jet-car-flame-rocket.png",
+     "additive"
+    ]
+   ],
+   "nuclear": [
+    [
+     "jet-car-flame-nuclear.png",
+     "additive"
+    ]
+   ],
+   "fusion": [
+    [
+     "jet-car-flame-fusion.png",
+     "additive"
+    ]
+   ],
+   "default": [
+    [
+     "jet-car-flame-default.png",
+     "additive"
+    ]
+   ]
+  }
  }
 }

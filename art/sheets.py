@@ -28,4 +28,4 @@ def gear(k,s):
     g=punch(rd(f'g{s}_{k:02d}.png','gear')); i=rd(f'm{s}_{k:02d}.png','gear'); L,R=far(k); H=body(k)[...,3]*~M
     side=np.where(i[...,1]>i[...,2],L,R); g=cut(g,1-side*H); pm=np.clip(i[...,0],0,1)*(i[...,3]>0)
     m=g.copy(); m[...,3]*=pm; lum=m[...,:3].mean(-1,keepdims=True); m[...,:3]=np.clip(lum*1.0,0,1); return g,m
-def glow(k,i): a=rd(f'glow{i}_{k:02d}.png','glow'); I=np.clip((a[...,:3].max(-1)*a[...,3])*1.15,0,1); return np.stack([I**2.6*.75,I**1.5*.8,I],-1)
+def rings(k): a=rd(f'rings_{k:02d}.png','gear'); I=np.clip((a[...,:3].max(-1)*a[...,3])*1.15,0,1); return np.stack([I**2.6*.75,I**1.5*.8,I],-1)
