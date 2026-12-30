@@ -207,6 +207,8 @@ local function fit_trunk(car)
   bigger.orientation = car.orientation
   bigger.health = car.health
   bigger.last_user = car.last_user
+  if car.color then bigger.color = car.color end
+  bigger.driver_is_gunner = car.driver_is_gunner
   for _, equipment in pairs(car.grid.equipment) do
     local copy = bigger.grid.put{
       name = equipment.name, quality = equipment.quality, position = equipment.position

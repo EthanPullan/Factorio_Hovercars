@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.5.1
+Date: 2026-12-30
+  Bugfixes:
+    - Higher quality jet cars keep their colour and gunner setting when picked up and placed again.
+---------------------------------------------------------------------------------------------------
 Version: 0.5.0
 Date: 2026-12-30
   Features:
