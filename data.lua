@@ -25,6 +25,41 @@ car.has_belt_immunity = true
 car.track_particle_triggers = nil -- no wheel dust or splashes
 car.render_layer = "air-object" -- draw above the buildings it flies over
 
+-- Landing: the game cannot change a car's picture by state, so the shadow is taken
+-- off the car and drawn by control.lua, which slides it away in flight and back
+-- under the car on landing. Directions become frames, so the script can pick one.
+local shadow = {type = "animation", name = "hover-car-shadow", layers = {}}
+
+local function without_shadows(animation)
+  local layers = {}
+  for _, layer in pairs(animation.layers) do
+    if not layer.draw_as_shadow then table.insert(layers, layer) end
+  end
+  animation.layers = layers
+end
+
+for _, layer in pairs(car.animation.layers) do
+  if layer.draw_as_shadow then
+    local frames = table.deepcopy(layer)
+    frames.frame_count = layer.direction_count
+    frames.direction_count = nil
+    frames.max_advance = nil
+    -- The base car lists every sheet twice, once per wheel frame. Keep one of each.
+    local seen, stripes = {}, {}
+    for _, stripe in pairs(layer.stripes) do
+      if not seen[stripe.filename] then
+        seen[stripe.filename] = true
+        table.insert(stripes, table.deepcopy(stripe))
+      end
+    end
+    frames.stripes = stripes
+    table.insert(shadow.layers, frames)
+  end
+end
+without_shadows(car.animation)
+without_shadows(car.turret_animation)
+data:extend({shadow})
+
 local item = table.deepcopy(data.raw["item-with-entity-data"]["car"])
 item.name = "hover-car"
 item.place_result = "hover-car"

@@ -5,11 +5,19 @@
 --
 -- Quality. The game only scales a car's health and equipment grid, so this script
 -- adds speed, and swaps in a version of the car with a bigger trunk.
+--
+-- Landing. A car that stops over clear ground lands, and takes off when it moves.
+-- Only its shadow moves: apart from the car in flight, under it when landed.
 
 local TECHNOLOGY = "hover-car-autonomous-targeting"
 local TURRET = "hover-car-turret"
 local PANEL = "hover-car-targeting"
 local MAGAZINES = 2 -- kept in the turret; the rest stays in the car's ammo slot
+local FLIGHT_TICKS = 30 -- time to land or take off
+local SHADOW_IN_FLIGHT = {x = 0.6, y = 0.9} -- tiles away from the landed shadow
+local SHADOW_DIRECTIONS = 64
+local LANDING_CHECK_TICKS = 15
+local STOPPED = 0.001 -- tiles per tick
 local SPEED_PER_LEVEL = 0.1 -- extra top speed for each quality level
 
 -- Covers both cars and their bigger-trunk versions (see data.lua).
@@ -25,28 +33,86 @@ local function is_researched(force)
   return force.technologies[TECHNOLOGY].researched
 end
 
--- storage.mounts: unit number -> {car, turret} for cars that are targeting.
+-- storage.mounts: unit number -> what the script attached to a car:
+--   car, shadow (render object), height (0 landed, 1 flying), landing (boolean),
+--   and turret while the car is targeting.
 -- storage.switched_off: unit number -> true, for cars whose checkbox is cleared.
 local function attach_turret(car)
   local id = car.unit_number
-  if storage.mounts[id] or storage.switched_off[id] or not is_researched(car.force) then return end
+  local mount = storage.mounts[id]
+  if mount.turret or storage.switched_off[id] or not is_researched(car.force) then return end
   local turret = car.surface.create_entity{
     name = TURRET, position = car.position, force = car.force, quality = car.quality
   }
   if not turret then return end
   turret.destructible = false
-  storage.mounts[id] = {car = car, turret = turret}
+  mount.turret = turret
 end
 
 -- Removes the turret and hands its magazines to `receiver` (a car or an inventory).
 local function detach_turret(car, receiver)
   local mount = storage.mounts[car.unit_number]
-  if not mount then return end
-  storage.mounts[car.unit_number] = nil
-  if not mount.turret.valid then return end
-  local loaded = magazine_slot(mount.turret)
+  local turret = mount and mount.turret
+  if not turret then return end
+  mount.turret = nil
+  if not turret.valid then return end
+  local loaded = magazine_slot(turret)
   if loaded.valid_for_read then receiver.insert(loaded) end
-  mount.turret.destroy()
+  turret.destroy()
+end
+
+local function shadow_target(car, height)
+  return {entity = car, offset = {SHADOW_IN_FLIGHT.x * height, SHADOW_IN_FLIGHT.y * height}}
+end
+
+local function attach_shadow(car)
+  local mount = storage.mounts[car.unit_number]
+  if mount.shadow and mount.shadow.valid then return end
+  mount.height = 1
+  mount.landing = false
+  mount.direction = nil
+  mount.shadow = rendering.draw_animation{
+    animation = "hover-car-shadow",
+    animation_speed = 0,
+    target = shadow_target(car, mount.height),
+    surface = car.surface
+  }
+end
+
+-- True over ground a normal car could stand on: no water, cliffs or buildings.
+local function can_land(car)
+  return car.surface.can_place_entity{
+    name = "car",
+    position = car.position,
+    force = car.force,
+    build_check_type = defines.build_check_type.script
+  }
+end
+
+local function move_shadow(mount, tick)
+  local car, shadow = mount.car, mount.shadow
+  if math.abs(car.speed) > STOPPED then
+    mount.landing = false
+  elseif (tick + car.unit_number) % LANDING_CHECK_TICKS == 0 then
+    mount.landing = can_land(car)
+  end
+
+  local goal = mount.landing and 0 or 1
+  if mount.height ~= goal then
+    local step = 1 / FLIGHT_TICKS
+    if mount.height < goal then
+      mount.height = math.min(goal, mount.height + step)
+    else
+      mount.height = math.max(goal, mount.height - step)
+    end
+    shadow.target = shadow_target(car, mount.height)
+  end
+
+  local direction = math.floor(car.orientation * SHADOW_DIRECTIONS + 0.5) % SHADOW_DIRECTIONS
+  if mount.direction ~= direction then
+    mount.direction = direction
+    shadow.animation_offset = direction
+  end
 end
 
 local function set_speed(car)
@@ -78,15 +144,19 @@ local function fit_trunk(car)
   return bigger
 end
 
+local function set_up(car)
+  storage.mounts[car.unit_number] = storage.mounts[car.unit_number] or {car = car}
+  set_speed(car)
+  attach_shadow(car)
+  attach_turret(car)
+end
+
 local function set_up_all()
   storage.mounts = storage.mounts or {}
   storage.switched_off = storage.switched_off or {}
   for _, surface in pairs(game.surfaces) do
     for _, car in pairs(surface.find_entities_filtered{type = "car"}) do
-      if is_hover_car(car) then
-        set_speed(car)
-        attach_turret(car)
-      end
+      if is_hover_car(car) then set_up(car) end
     end
   end
 end
@@ -119,17 +189,20 @@ script.on_event(defines.events.on_research_finished, function(event)
   if event.research.name == TECHNOLOGY then set_up_all() end
 end)
 
-script.on_event(defines.events.on_tick, function()
+script.on_event(defines.events.on_tick, function(event)
   for id, mount in pairs(storage.mounts) do
     local car, turret = mount.car, mount.turret
-    if car.valid and turret.valid then
-      turret.teleport(car.position)
-      reload(car, turret)
-      aim_visible_gun(car, turret)
-    else
-      if turret.valid then turret.destroy() end
+    if not car.valid then
+      -- The shadow goes away with the car.
+      if turret and turret.valid then turret.destroy() end
       storage.mounts[id] = nil
-      if car.valid then attach_turret(car) end
+    else
+      if mount.shadow.valid then move_shadow(mount, event.tick) end
+      if turret and turret.valid then
+        turret.teleport(car.position)
+        reload(car, turret)
+        aim_visible_gun(car, turret)
+      end
     end
   end
 end)
@@ -138,9 +211,7 @@ local filters = {{filter = "type", type = "car"}}
 
 local function on_built(event)
   if not is_hover_car(event.entity) then return end
-  local car = fit_trunk(event.entity)
-  set_speed(car)
-  attach_turret(car)
+  set_up(fit_trunk(event.entity))
 end
 script.on_event(defines.events.on_built_entity, on_built, filters)
 script.on_event(defines.events.on_robot_built_entity, on_built, filters)
@@ -150,6 +221,7 @@ script.on_event(defines.events.script_raised_revive, on_built, filters)
 local function on_mined(event)
   if not is_hover_car(event.entity) then return end
   detach_turret(event.entity, event.buffer)
+  storage.mounts[event.entity.unit_number] = nil
   storage.switched_off[event.entity.unit_number] = nil
 end
 script.on_event(defines.events.on_player_mined_entity, on_mined, filters)
