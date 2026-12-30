@@ -10,8 +10,8 @@
 --
 -- Add-ons. Tungsten plating undoes part of the physical damage a car takes. Storm
 -- charging gives cars on Fulgora a chance to fill their batteries during a storm. The
--- fusion drive keeps a reactor in the fuel slot, which never runs out. The game cannot
--- lock a slot, so a reactor that is taken out goes straight back.
+-- fusion drive keeps a reactor in the fuel slot, which never runs out. Other fuel can take
+-- its place. The game cannot lock a slot, so a reactor that is taken out goes straight back.
 --
 -- Landing. A car that stops over clear ground lands, and takes off when it moves. The
 -- hull never changes; the script draws the parts that do: the shadow slides under the
@@ -127,6 +127,7 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   car, height (0 landed, 1 flying), landing (boolean), color,
 --   shadow, gear, gear_mask, rings, flame (render objects),
 --   fuel (that the flame is for, false for none),
+--   reactor (whether it is in the fuel slot, nil before the research),
 --   auto (gun key -> checkbox state), turrets (gun key -> turret entity),
 --   rounds (gun key -> rounds that turret held after it was last loaded),
 --   weapon_quality (of the gun in the weapon slot),
@@ -479,21 +480,41 @@ local function remove_loose_reactors(car)
   end
 end
 
-local function run_on_fusion(car)
+-- The reactor sits in the fuel slot and never runs out. Fuel put in its place burns first,
+-- and the reactor is back as soon as the slot is empty.
+local function run_on_fusion(mount)
+  local car = mount.car
   local burner = car.burner
   local slot = burner.inventory[1]
-  if not slot.valid_for_read or slot.name ~= FUSION_REACTOR then
-    if slot.valid_for_read then
-      -- Fuel from before the research, or swapped in for the reactor.
-      local fuel = {name = slot.name, count = slot.count, quality = slot.quality.name}
-      fuel.count = fuel.count - car.get_inventory(defines.inventory.car_trunk).insert(fuel)
-      if fuel.count > 0 then car.surface.spill_item_stack{position = car.position, stack = fuel} end
+  local fuel = slot.valid_for_read and slot.name ~= FUSION_REACTOR
+  if mount.reactor == nil then
+    -- Fuel from before the research makes way.
+    if fuel then
+      local stack = {name = slot.name, count = slot.count, quality = slot.quality.name}
+      stack.count = stack.count - car.get_inventory(defines.inventory.car_trunk).insert(stack)
+      if stack.count > 0 then
+        car.surface.spill_item_stack{position = car.position, stack = stack}
+      end
+      slot.clear()
+      fuel = false
     end
-    remove_loose_reactors(car)
-    slot.set_stack{name = FUSION_REACTOR, count = 1}
-    burner.currently_burning = FUSION_REACTOR
+    burner.currently_burning = nil
   end
-  burner.remaining_burning_fuel = prototypes.item[FUSION_REACTOR].fuel_value
+  if mount.reactor and (fuel or not slot.valid_for_read) then remove_loose_reactors(car) end
+  if not slot.valid_for_read then slot.set_stack{name = FUSION_REACTOR, count = 1} end
+  mount.reactor = not fuel
+
+  local burning = burner.currently_burning
+  local on_reactor = burning and burning.name.name == FUSION_REACTOR
+  if fuel and on_reactor then
+    -- Start on the fuel now, not once the reactor's energy is used up.
+    burner.currently_burning = {name = slot.name, quality = slot.quality.name}
+    burner.remaining_burning_fuel = prototypes.item[slot.name].fuel_value
+    if slot.count > 1 then slot.count = slot.count - 1 else slot.clear() end
+  elseif not fuel and (on_reactor or not burning or burner.remaining_burning_fuel <= 0) then
+    if not on_reactor then burner.currently_burning = FUSION_REACTOR end
+    burner.remaining_burning_fuel = prototypes.item[FUSION_REACTOR].fuel_value
+  end
 end
 
 -- Add-ons
@@ -966,7 +987,7 @@ script.on_event(defines.events.on_tick, function(event)
       storage.mounts[id] = nil
     else
       mount.health = car.health
-      if is_researched(car.force, FUSION_TECHNOLOGY) then run_on_fusion(car) end
+      if is_researched(car.force, FUSION_TECHNOLOGY) then run_on_fusion(mount) end
       if (event.tick + id) % STORM_ROLL_TICKS == 0 then charge_in_storm(mount) end
       check_retreat(mount)
       if mount.route then follow_route(mount) end
