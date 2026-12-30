@@ -25,7 +25,7 @@ A car with a jet on the back and mech armor's flight. Needs Space Age.
 
 **Upgrades to research**
 
-- **Remote control:** send jet cars with their own remote or the spidertron remote.
+- **Remote control:** select and send jet cars with the spidertron remote, together with your spidertrons.
 - **Railgun** and **tesla gun:** fit one in the weapon slot.
 - **Autonomous targeting:** the guns fire on their own, with a checkbox for each.
 - **Storm charging:** Fulgora's storms can charge the car's batteries.

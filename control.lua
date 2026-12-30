@@ -17,9 +17,10 @@
 -- hull never changes; the script draws the parts that do: the shadow slides under the
 -- car, the wheels come down and the jet goes out.
 --
--- Remote. The spidertron remote also selects and sends jet cars. The game only does
--- that for spidertrons, so this script follows the remote's mouse buttons and steers
--- the cars. They fly over everything, so a straight line will do.
+-- Remote. The game's spidertron remote only works on spidertrons, so each car has a
+-- hidden one, its pilot, in the same place. The remote selects the pilot and sets its
+-- destinations, and this script flies the car there. Cars fly over everything, so a
+-- straight line will do.
 --
 -- Colour. Each car keeps the colour set in its window, like a spidertron. The game
 -- paints a car in its driver's colour while they are in it, so the script lends the
@@ -111,16 +112,14 @@ local SPEED_PER_TUNING = 0.035 -- extra top speed for each level of that researc
 
 local DEFAULT_COLOR = {r = 1, g = 0.55, b = 0.1, a = 0.5}
 
-local JET_REMOTE = "jet-car-remote"
-local REMOTES = {["spidertron-remote"] = true, [JET_REMOTE] = true}
+local PILOT = "jet-car-pilot"
 local REMOTE_TECHNOLOGY = "jet-car-remote"
-local SELECTION_COLOR = {r = 0.28, g = 1, b = 0.29} -- the remote's own green
 local CALL_SPEED = 0.6 -- tiles per tick, about 130 km/h
 local CALL_ACCELERATION = 0.01
 local CALL_TURN = 0.02 -- full turns per tick
 local CALL_STOP_DISTANCE = 0.3 -- tiles from the spot
 local CALL_PASS_DISTANCE = 3 -- the same for a spot with another one after it
-local CALL_SPACING = 3 -- tiles between cars sent to the same spot
+local FOLLOW_DISTANCE = 5 -- tiles from whoever it follows
 local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 
 -- storage.mounts: unit number -> what the script attached to a car:
@@ -134,12 +133,11 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   health (as of the last tick, or the last hit in this one),
 --   home ({surface index, x, y}), retreat (checkbox state), retreated (whether it has
 --   since its health was last above the limit), retreating (while it does),
---   next_retreat (tick from which it may again), last_health (as of the last tick), and
+--   next_retreat (tick from which it may again), last_health (as of the last tick),
+--   pilot (its hidden spidertron, once the remote is researched), and
 --   route (list of positions, with `retreat` set on the way home) while the car is
 --   flying on its own.
 -- storage.lent_colors: player index -> {car, lent, own} while a player is in a car.
--- storage.selections: player index -> unit number -> circle drawn around a car that
---   player selected with the remote.
 
 -- Covers both cars and their bigger-trunk versions (see data.lua).
 local function is_jet_car(entity)
@@ -611,6 +609,10 @@ local function follow_route(mount)
   local distance = math.sqrt(dx * dx + dy * dy)
   if distance <= (route[2] and CALL_PASS_DISTANCE or CALL_STOP_DISTANCE) then
     table.remove(route, 1)
+    if mount.pilot and mount.pilot.valid and not route.retreat then
+      mount.pilot.autopilot_destination = nil
+      for _, position in pairs(route) do mount.pilot.add_autopilot_destination(position) end
+    end
     if not route[1] then
       mount.route = nil
       car.speed = 0
@@ -669,118 +671,69 @@ local function check_retreat(mount)
   mount.retreated = true
   mount.retreating = true
   mount.route = {{x = spot.x, y = spot.y}, retreat = true}
+  if mount.pilot and mount.pilot.valid then
+    mount.pilot.follow_target = nil
+    mount.pilot.autopilot_destination = nil
+  end
   car.force.add_custom_alert(car, {type = "item", name = "jet-car"}, {"jet-car-gui.retreating"}, true)
 end
 
-local function holds_remote(player)
-  local stack = player.cursor_stack
-  return stack and stack.valid_for_read and REMOTES[stack.name]
-    and player.force.technologies[REMOTE_TECHNOLOGY].researched
+-- Gives the pilot the car's place and colour, and makes one if there is none.
+local function set_up_pilot(mount)
+  local car, pilot = mount.car, mount.pilot
+  if pilot and pilot.valid and pilot.surface ~= car.surface then pilot.destroy() end
+  if not (pilot and pilot.valid) then
+    if not is_researched(car.force, REMOTE_TECHNOLOGY) then return end
+    pilot = car.surface.create_entity{name = PILOT, position = car.position, force = car.force}
+    if not pilot then return end
+    pilot.destructible = false
+    pilot.operable = false
+    mount.pilot = pilot
+  end
+  pilot.color = mount.color
 end
 
-local function clear_selection(player)
-  for _, circle in pairs(storage.selections[player.index] or {}) do
-    if circle.valid then circle.destroy() end
-  end
-  storage.selections[player.index] = nil
+local function remove_pilot(mount)
+  if mount.pilot and mount.pilot.valid then mount.pilot.destroy() end
+  mount.pilot = nil
 end
 
-local function select_cars(player, surface, area)
-  local selection = storage.selections[player.index] or {}
-  storage.selections[player.index] = selection
-  for _, car in pairs(surface.find_entities_filtered{type = "car", area = area, force = player.force}) do
-    local mount = is_jet_car(car) and storage.mounts[car.unit_number]
-    if mount and not selection[car.unit_number] then
-      selection[car.unit_number] = rendering.draw_circle{
-        color = SELECTION_COLOR,
-        radius = 1.8,
-        width = 2,
-        target = car,
-        surface = surface,
-        players = {player}
-      }
-    end
+-- Keeps the pilot on the car, and makes its destinations the car's route.
+local function follow_pilot(mount)
+  local car, pilot = mount.car, mount.pilot
+  if not (pilot and pilot.valid) then return end
+  local at, to = pilot.position, car.position
+  if at.x ~= to.x or at.y ~= to.y then pilot.teleport(to) end
+
+  local target = pilot.follow_target
+  local route = pilot.autopilot_destinations
+  if not target and not route[1] then
+    -- The game drops the last destination a little before the car is there.
+    if mount.route and mount.route[2] then mount.route = {mount.route[#mount.route]} end
+  elseif not is_empty(car) then
+    pilot.follow_target = nil
+    pilot.autopilot_destination = nil
+  elseif not target then
+    mount.route = route
+  elseif target.valid and target.surface == car.surface then
+    local dx, dy = target.position.x - to.x, target.position.y - to.y
+    local far = dx * dx + dy * dy > FOLLOW_DISTANCE ^ 2
+    mount.route = far and {{x = target.position.x, y = target.position.y}} or nil
+    if not far then car.speed = 0 end
   end
 end
 
--- The jet car remote's button: takes the one in the inventory, or else gives a new one.
-script.on_event(defines.events.on_lua_shortcut, function(event)
-  if event.prototype_name ~= JET_REMOTE then return end
+script.on_event(defines.events.on_player_used_spidertron_remote, function(event)
   local player = game.get_player(event.player_index)
-  if not player.cursor_stack or not player.clear_cursor() then return end
-  local inventory = player.get_main_inventory()
-  -- A new one goes through the inventory, so that putting it away returns it there.
-  if inventory and not inventory.find_item_stack(JET_REMOTE) then
-    inventory.insert{name = JET_REMOTE}
-  end
-  local kept = inventory and inventory.find_item_stack(JET_REMOTE)
-  if kept then
-    player.cursor_stack.swap_stack(kept)
-  else
-    player.cursor_stack.set_stack{name = JET_REMOTE}
-  end
-end)
-
--- Pressing the button starts a new selection, with the car under the cursor if there
--- is one. Letting go adds the cars in the dragged area.
-script.on_event("jet-car-select", function(event)
-  local player = game.get_player(event.player_index)
-  if event.in_gui or not holds_remote(player) then return end
-  clear_selection(player)
-  local at = event.cursor_position
-  select_cars(player, player.surface, {{at.x - 1, at.y - 1}, {at.x + 1, at.y + 1}})
-end)
-
-script.on_event({
-  defines.events.on_player_selected_area, defines.events.on_player_alt_selected_area
-}, function(event)
-  local player = game.get_player(event.player_index)
-  if REMOTES[event.item] and holds_remote(player) then
-    select_cars(player, event.surface, event.area)
-  end
-end)
-
--- The circles only show while the remote is in hand, but the cars stay selected.
-script.on_event(defines.events.on_player_cursor_stack_changed, function(event)
-  local selection = storage.selections[event.player_index]
-  if not selection then return end
-  local visible = holds_remote(game.get_player(event.player_index)) and true or false
-  for _, circle in pairs(selection) do
-    if circle.valid then circle.visible = visible end
-  end
-end)
-
-local function send_cars(event, after_current_route)
-  local player = game.get_player(event.player_index)
-  if event.in_gui or not holds_remote(player) then return end
-  local sent, occupied = 0, false
-  for id in pairs(storage.selections[player.index] or {}) do
-    local mount = storage.mounts[id]
-    if not mount or not mount.car.valid then
-      storage.selections[player.index][id] = nil
-    elseif mount.car.surface == player.surface then
-      if is_empty(mount.car) then
-        sent = sent + 1
-        -- One car goes to the spot itself, the others to its right and left in turn.
-        local side = math.floor(sent / 2) * (sent % 2 == 0 and 1 or -1)
-        local spot = {x = event.cursor_position.x + side * CALL_SPACING, y = event.cursor_position.y}
-        if not (after_current_route and mount.route) then mount.route = {} end
-        table.insert(mount.route, spot)
-      else
-        occupied = true
+  for _, pilot in pairs(player.spidertron_remote_selection or {}) do
+    for _, mount in pairs(pilot.name == PILOT and storage.mounts or {}) do
+      if mount.pilot == pilot and mount.car.valid and not is_empty(mount.car) then
+        player.create_local_flying_text{text = {"jet-car-remote.occupied"}, create_at_cursor = true}
+        return
       end
     end
   end
-  if sent > 0 or occupied then
-    player.create_local_flying_text{
-      text = {sent > 0 and "jet-car-remote.coming" or "jet-car-remote.occupied"},
-      create_at_cursor = true
-    }
-  end
-end
-
-script.on_event("jet-car-send", function(event) send_cars(event, false) end)
-script.on_event("jet-car-send-next", function(event) send_cars(event, true) end)
+end)
 
 script.on_event(defines.events.on_player_driving_changed_state, function(event)
   collect_colors()
@@ -888,13 +841,6 @@ local function swap(car, name)
     end
     set_up(new)
   end
-  for _, selection in pairs(storage.selections) do
-    if selection[id] then
-      selection[new.unit_number] = selection[id]
-      selection[new.unit_number].target = new
-      selection[id] = nil
-    end
-  end
 
   local driver, passenger = car.get_driver(), car.get_passenger()
   if driver then
@@ -965,7 +911,13 @@ end
 
 local function set_up_all()
   storage.mounts = storage.mounts or {}
-  storage.selections = storage.selections or {}
+  -- Before 0.9.12 the script drew circles around the selected cars.
+  for _, circles in pairs(storage.selections or {}) do
+    for _, circle in pairs(circles) do
+      if circle.valid then circle.destroy() end
+    end
+  end
+  storage.selections = nil
   storage.lent_colors = storage.lent_colors or {}
   for _, surface in pairs(game.surfaces) do
     for _, car in pairs(surface.find_entities_filtered{type = "car"}) do
@@ -984,17 +936,20 @@ script.on_event(defines.events.on_tick, function(event)
     if not car.valid then
       -- The pictures go away with the car.
       remove_turrets(mount)
+      remove_pilot(mount)
       storage.mounts[id] = nil
     else
       mount.health = car.health
       if is_researched(car.force, FUSION_TECHNOLOGY) then run_on_fusion(mount) end
       if (event.tick + id) % STORM_ROLL_TICKS == 0 then charge_in_storm(mount) end
       check_retreat(mount)
+      follow_pilot(mount)
       if mount.route then follow_route(mount) end
       local checking = (event.tick + id) % CHECK_TICKS == 0
       if checking then
         set_speed(car)
         choose_flame(mount)
+        set_up_pilot(mount)
       end
       if mount.shadow.valid then animate(mount, event.tick) end
       local target
@@ -1026,6 +981,7 @@ local function on_mined(event)
   local mount = is_jet_car(event.entity) and storage.mounts[id]
   if not mount then return end
   remove_turrets(mount)
+  remove_pilot(mount)
   event.buffer.remove{name = FUSION_REACTOR, count = 1}
   local gun = fitted_gun(event.entity)
   if gun then

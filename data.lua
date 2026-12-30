@@ -360,9 +360,9 @@ tesla_turret.attack_parameters = table.deepcopy(data.raw["gun"]["teslagun"].atta
 
 data:extend({turret, railgun_turret, railgun_round, tesla_turret})
 
--- Remote control: control.lua answers the game's own spidertron remote for jet cars, and a
--- jet car remote that can also be kept in the inventory and hotbar, which the other only
--- can once it is linked to spidertrons. The custom inputs report their mouse buttons.
+-- Remote control: the game's own spidertron remote. It only works on spidertrons, so each
+-- car has a hidden one that control.lua keeps in the same place. The remote selects and
+-- counts that one, and control.lua flies the car where it is sent.
 local spidertron_remote = data.raw["spidertron-remote"]["spidertron-remote"]
 
 local remote_technology = {
@@ -378,40 +378,51 @@ local remote_technology = {
 }
 remote_technology.unit.count = 500
 
-local function selection(mode)
-  return {
-    border_color = mode.border_color,
-    cursor_box_type = mode.cursor_box_type,
-    mode = {"any-entity", "same-force"},
-    entity_type_filters = {"car"}
-  }
-end
+local pilot_leg = table.deepcopy(data.raw["spider-leg"]["spidertron-leg-1"])
+pilot_leg.name = "jet-car-pilot-leg"
+pilot_leg.collision_mask = {layers = {}}
+pilot_leg.graphics_set = {}
+pilot_leg.working_sound = nil
+pilot_leg.walking_sound_volume_modifier = 0
+pilot_leg.resistances = nil
+-- It must not walk off by itself.
+pilot_leg.initial_movement_speed = 0.0001
+pilot_leg.movement_acceleration = 0.0001
 
-local remote = {
-  type = "selection-tool",
-  name = "jet-car-remote",
-  icons = {
-    {icon = spidertron_remote.icon},
-    {icon = item.icon, scale = 0.25, shift = {8, 8}}
-  },
-  -- As the blueprint has them, which also goes in the hotbar and its item list.
-  flags = {"not-stackable", "spawnable", "always-show", "excluded-from-character-lift-weight"},
-  auto_recycle = false,
-  subgroup = "tool",
-  inventory_move_sound = spidertron_remote.inventory_move_sound,
-  pick_sound = spidertron_remote.pick_sound,
-  drop_sound = spidertron_remote.drop_sound,
-  order = "z[jet-car-remote]",
-  stack_size = 1,
-  select = selection(spidertron_remote.select),
-  alt_select = selection(spidertron_remote.alt_select)
+local pilot = table.deepcopy(data.raw["spider-vehicle"]["spidertron"])
+pilot.name = "jet-car-pilot"
+pilot.localised_name = {"entity-name.jet-car"}
+pilot.icon = item.icon
+pilot.icon_size = item.icon_size
+pilot.hidden = true
+pilot.flags = {"placeable-neutral", "player-creation", "placeable-off-grid", "not-blueprintable", "not-deconstructable"}
+pilot.collision_mask = {layers = {}}
+pilot.selection_priority = 1 -- the car itself comes first
+pilot.minimap_representation = car.minimap_representation
+pilot.selected_minimap_representation = car.selected_minimap_representation
+pilot.height = 0.1
+pilot.drawing_box_vertical_extension = nil
+pilot.alert_icon_shift = nil
+pilot.inventory_size = 1
+pilot.trash_inventory_size = 0
+pilot.chunk_exploration_radius = 0
+pilot.allow_passengers = false
+pilot.allow_remote_driving = false
+pilot.is_military_target = false
+pilot.alert_when_damaged = false
+pilot.surface_conditions = nil
+for _, field in pairs({
+  "minable", "guns", "equipment_grid", "graphics_set", "working_sound", "corpse", "dying_explosion",
+  "resistances", "factoriopedia_simulation"
+}) do
+  pilot[field] = nil
+end
+pilot.spider_engine = {
+  legs = {{leg = pilot_leg.name, mount_position = {0, 0}, ground_position = {0, -1}, walking_group = 1}}
 }
 
 local shortcut = table.deepcopy(data.raw["shortcut"]["give-spidertron-remote"])
 shortcut.name = "jet-car-remote"
-shortcut.action = "lua" -- control.lua hands out the remote
-shortcut.item_to_spawn = nil
-shortcut.associated_control_input = nil
 shortcut.localised_name = {"shortcut-name.jet-car-remote"}
 shortcut.technology_to_unlock = "jet-car-remote"
 shortcut.icon = GRAPHICS .. "shortcut-56.png"
@@ -419,13 +430,4 @@ shortcut.icon_size = 56
 shortcut.small_icon = GRAPHICS .. "shortcut-24.png"
 shortcut.small_icon_size = 24
 
-local function mouse_button(name, control)
-  return {type = "custom-input", name = name, key_sequence = "", linked_game_control = control}
-end
-
-data:extend({
-  remote_technology, remote, shortcut,
-  mouse_button("jet-car-select", "select-for-blueprint"),
-  mouse_button("jet-car-send", "use-item"),
-  mouse_button("jet-car-send-next", "alternative-use-item")
-})
+data:extend({remote_technology, pilot_leg, pilot, shortcut})

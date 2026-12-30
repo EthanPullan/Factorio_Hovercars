@@ -27,7 +27,7 @@ The recipe is mech armor's ingredients plus a car.
 | Research | What it adds | Also needs | Units |
 |---|---|---|---:|
 | **Jet car** | The car itself | Mech armor, automobilism | 1000 |
-| **Remote control** | A remote sends jet cars to a spot; the spidertron remote does too | | 500 |
+| **Remote control** | The spidertron remote selects, sends and queues jet cars like spidertrons | | 500 |
 | **Railgun** | A railgun fits in the weapon slot | Railgun | 1000 |
 | **Tesla gun** | A tesla gun fits in the weapon slot | Tesla weapons | 1000 |
 | **Autonomous targeting** | The guns fire on their own, with a checkbox for each | Spidertron | 2000 |

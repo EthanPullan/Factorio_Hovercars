@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.12
+Date: 2026-12-30
+  Changes:
+    - The spidertron remote now treats jet cars as spidertrons: same green brackets, counted in the selection, kept in the inventory and hotbar, and they can follow a player or vehicle.
+    - Removed the separate jet car remote. Any you have disappear.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.11
 Date: 2026-12-30
   Changes:
