@@ -1,0 +1,115 @@
+{
+ "hull": {
+  "width": 211,
+  "height": 175,
+  "columns": 8,
+  "frames": 64,
+  "scale": 0.5,
+  "shift_px": [
+   2.25,
+   -8.75
+  ],
+  "files": [
+   [
+    "jet-car-hull.png",
+    1688,
+    1400,
+    8
+   ]
+  ]
+ },
+ "hull-mask": {
+  "width": 186,
+  "height": 148,
+  "columns": 8,
+  "frames": 64,
+  "scale": 0.5,
+  "shift_px": [
+   2.0,
+   -2.0
+  ],
+  "files": [
+   [
+    "jet-car-hull-mask.png",
+    1488,
+    1184,
+    8
+   ]
+  ]
+ },
+ "gear": {
+  "width": 229,
+  "height": 179,
+  "columns": 8,
+  "frames": 512,
+  "scale": 0.5,
+  "shift_px": [
+   2.25,
+   -4.25
+  ],
+  "files": [
+   [
+    "jet-car-gear-1.png",
+    1832,
+    5728,
+    32
+   ],
+   [
+    "jet-car-gear-2.png",
+    1832,
+    5728,
+    32
+   ]
+  ]
+ },
+ "gear-mask": {
+  "width": 225,
+  "height": 173,
+  "columns": 8,
+  "frames": 512,
+  "scale": 0.5,
+  "shift_px": [
+   2.25,
+   -4.25
+  ],
+  "files": [
+   [
+    "jet-car-gear-mask-1.png",
+    1800,
+    5536,
+    32
+   ],
+   [
+    "jet-car-gear-mask-2.png",
+    1800,
+    5536,
+    32
+   ]
+  ]
+ },
+ "glow": {
+  "width": 337,
+  "height": 239,
+  "columns": 8,
+  "frames": 256,
+  "scale": 0.5,
+  "shift_px": [
+   2.25,
+   -8.25
+  ],
+  "files": [
+   [
+    "jet-car-glow-1.png",
+    2696,
+    3824,
+    16
+   ],
+   [
+    "jet-car-glow-2.png",
+    2696,
+    3824,
+    16
+   ]
+  ]
+ }
+}

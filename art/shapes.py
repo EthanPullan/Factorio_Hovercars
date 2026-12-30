@@ -1,7 +1,4 @@
-"""Hover car looks. Original geometry; nothing is traced from game files.
-Units are Factorio tiles. Car faces +Y, Z is up. t: 0 landed, 1 flying.
-Run: pip install bpy pillow numpy, then python hover_car_looks.py big|anim|game [A|B|C].
-Images go to ./out/."""
+"""Blender helpers for the Jet Car parts. Units are tiles, the car faces +Y, Z is up."""
 import bpy, math, os, sys
 from mathutils import Vector, Matrix
 R=math.radians
@@ -13,9 +10,9 @@ def reset():
 def lerp(a,b,t): return a+(b-a)*t
 def mat(n):
     if n in s.m: return s.m[n]
-    P=dict(paint=((.62,.20,.035),.35,.5),dark=((.045,.047,.05),.7,.5),steel=((.30,.29,.27),.85,.42),
+    P=dict(paint=((.60,.21,.04),.3,.6),dark=((.045,.047,.05),.7,.5),steel=((.21,.20,.185),.85,.45),
       rubber=((.018,.018,.018),0,.85),glass=((.02,.045,.06),.3,.08),copper=((.55,.22,.09),.95,.35),
-      holmium=((.50,.20,.30),.9,.3),seat=((.10,.055,.03),0,.8),hazard=((.65,.42,.03),.2,.5))
+      holmium=((.50,.20,.30),.9,.3),seat=((.10,.055,.03),0,.8),spring=((.50,.33,.05),.4,.5))
     G=dict(glow=((.12,.62,1),7),core=((.6,.9,1),14),lamp=((1,.75,.35),9),tail=((1,.05,.02),5),lampoff=((1,.7,.35),1.5),glowlow=((.12,.62,1),1.0))
     m=bpy.data.materials.new(n); 
     try: m.use_nodes=True
@@ -33,12 +30,12 @@ def mat(n):
         x=N.new('ShaderNodeMixShader'); L.new(q3.outputs[0],x.inputs[0]); L.new(tr.outputs[0],x.inputs[1]); L.new(e.outputs[0],x.inputs[2]); L.new(x.outputs[0],out.inputs[0]); s.m[n]=m; return m
     c,me,ro=P[n]; b=N.new('ShaderNodeBsdfPrincipled'); L.new(b.outputs[0],out.inputs[0])
     b.inputs['Metallic'].default_value=me; b.inputs['Roughness'].default_value=ro
-    tc=N.new('ShaderNodeTexCoord'); no=N.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value=5; no.inputs['Detail'].default_value=9; no.inputs['Roughness'].default_value=.7
+    tc=N.new('ShaderNodeTexCoord'); no=N.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value=7; no.inputs['Detail'].default_value=9; no.inputs['Roughness'].default_value=.7
     L.new(tc.outputs['Object'],no.inputs['Vector'])
     r=N.new('ShaderNodeValToRGB'); L.new(no.outputs[0],r.inputs[0])
-    w=tuple(x*.35+.02 for x in c); el=r.color_ramp.elements
+    w=tuple(x*.22+.022 for x in c); el=r.color_ramp.elements
     if n=='glass': w=c
-    el[0].position=.36; el[0].color=(*w,1); el[1].position=.52; el[1].color=(*c,1)
+    el[0].position=.42; el[0].color=(*w,1); el[1].position=.6; el[1].color=(*c,1)
     if n=='paint':
         g=N.new('ShaderNodeNewGeometry'); bv=N.new('ShaderNodeBevel'); bv.inputs[0].default_value=.03; bv.samples=6
         d=N.new('ShaderNodeVectorMath'); d.operation='DOT_PRODUCT'; L.new(g.outputs['Normal'],d.inputs[0]); L.new(bv.outputs[0],d.inputs[1])
@@ -92,102 +89,37 @@ def piv(c,rot=(0,0,0),par=None):
 def mir(f):
     for q in(-1,1): f(q)
 
-def turret(c,k=1,rail=False):
-    p=piv(c); 
-    cyl((0,0,0),.27*k,.09,'dark',par=p); cyl((0,0,.08),.2*k,.1,'steel',par=p)
-    box((0,.0,.2),(.24,.34,.18),'paint',.03,par=p); box((.17,-.02,.2),(.12,.2,.16),'dark',par=p)
-    if rail:
-        for x in(-.055,.055): box((x,.6,.22),(.045,1.0,.09),'steel',.01,par=p)
-        for y in(.35,.6,.85): box((0,y,.22),(.19,.06,.15),'copper',.01,par=p)
-        box((0,.6,.22),(.05,.9,.04),'glow',0,par=p)
-    else:
-        for x in(-.05,.05): cyl((x,.42,.22),.032,.6,'dark',(90,0,0),par=p); cyl((x,.68,.22),.045,.12,'steel',(90,0,0),par=p)
-def lamps(y,z,x=.42,r=.115):
-    mir(lambda q:(cyl((q*x,y,z),r,.12,'dark',(90,0,0)),cyl((q*x,y+.055,z),r*.75,.03,'lamp',(90,0,0),bev=0)))
-def engine(y=-.95,z=.72,w=.7):
-    box((0,y,z),(w,.6,.3),'dark'); 
-    for i in range(4): box((0,y-.21+i*.14,z+.19),(w*.55,.07,.12),'steel',.01)
-    mir(lambda q:[cyl((q*w*.42,y-.2+i*.2,z+.14),.075,.22,'dark',(0,q*35,0)) for i in range(3)])
-    mir(lambda q:tube((q*w*.5,y+.2,z+.05),(q*w*.5,y-.42,z+.02),.05,'copper'))
-def cage(w=.52):
-    f=(.42,.98);a=(.05,1.34);b=(-.55,1.34);e=(-1.15,.88)
-    def g(q):
-        x=q*w
-        for i,j in((f,a),(a,b),(b,e)): tube((x*(1.08 if i in(f,e) else 1),*i),(x*(1.08 if j in(f,e) else 1),*j),.04,'dark')
-    mir(g); tube((-w,*a),(w,*a),.04,'dark'); tube((-w,*b),(w,*b),.04,'dark')
-def buggy_body():
-    prof([(-1.3,.42),(1.2,.42),(1.36,.55),(1.36,.66),(-1.35,.7)],1.06,'dark')
-    prof([(.32,.62),(1.34,.6),(1.38,.76),(1.15,.86),(.4,.98)],.92,'paint',.045,w2=.8)
-    box((0,1.4,.64),(.6,.05,.2),'dark'); [box((x,1.43,.64),(.03,.03,.18),'steel',.005) for x in(-.2,-.1,0,.1,.2)]
-    for y in(.65,.8,.95): box((0,y,.935-.12*(y-.6)),(.36,.05,.05),'dark',.01)
-    prof([(-.62,.6),(.45,.6),(.42,.95),(-.62,1.0)],1.12,'paint',.04)
-    prof([(.42,.96),(.06,1.29),(-.5,1.29),(-.6,.98)],1.0,'glass',.02,w2=.86)
-    box((0,-.24,1.31),(.86,.58,.06),'paint',.025)
-    engine(); cage()
-    mir(lambda q:tube((q*.5,1.4,.5),(q*.5,1.5,.62),.035,'steel')); tube((-.6,1.5,.62),(.6,1.5,.62),.045,'steel')
-    lamps(1.38,.74,.5); mir(lambda q:box((q*.42,-1.37,.62),(.14,.04,.07),'tail',.005))
-
-def ring(c,rot,t,r=.36,spin=0):
-    p=piv(c,rot)
-    torus((0,0,0),r,.10,'rubber',par=p,flat=1.25); torus((0,0,0),r-.09,.035,'steel',par=p,flat=2.4)
-    cyl((0,0,0),.10,.2,'steel',par=p)
-    for i in range(6): 
-        b=piv((0,0,0),(0,0,i*60+spin),p); box((.17,0,0),(.2,.085,.02),'dark',.004,(28,0,0),b)
-    torus((0,0,-.10),r-.08,.022,'glow' if t>.15 else 'dark',par=p); torus((0,0,.11),r-.10,.014,'glow' if t>.15 else 'dark',par=p)
+def coil(a,b,r=.075,par=None,n=6):
+    a,b=Vector(a),Vector(b); tube(a,b,.03,'steel',par); q=(b-a).to_track_quat('Z','Y').to_matrix().to_4x4()
+    for i in range(n):
+        o=torus((0,0,0),r,.02,'spring',par=par,n=18,k=6); o.matrix_local=Matrix.Translation(a.lerp(b,(i+.7)/(n+.4)))@q
+def wheel(c,rot,t,q,r=.34,spin=0):
+    """Wide tyre with a curved guard. Local Z is the axle; -Z faces out when landed and down in flight."""
+    p=piv(c,rot); hw=.15
+    torus((0,0,0),r-.07,.095,'rubber',par=p,flat=1.7)
+    for i in range(20):
+        b=piv((0,0,0),(0,0,i*18),p); box((r+.015,0,0),(.03,.045,.27),'rubber',.006,par=b)
+    torus((0,0,0),r-.13,.03,'steel',par=p,flat=4.5); cyl((0,0,0),.085,.27,'steel',par=p)
+    for i in range(6):
+        b=piv((0,0,0),(0,0,i*60+spin),p); box((.15,0,-.02),(.16,.07,.02),'steel' if t<.15 else 'dark',.004,(26,0,0),b)
+    g='glow' if t>.15 else 'dark'
+    for z in(-.135,.135): torus((0,0,z),r-.135,.02,g,par=p)
+    # curved guard hugging the tyre: up when landed, outward in flight
+    n=9; R0,R1=r+.05,r+.09; A=[R(-68+136*k/n) for k in range(n+1)]
+    v=[(q*rr*math.cos(a),rr*math.sin(a),z) for a in A for rr in(R0,R1) for z in(-hw-.03,hw+.03)]
+    f=[(0,1,3,2),(4*n,4*n+2,4*n+3,4*n+1)]
+    for k in range(n):
+        a=4*k;b=a+4; f+=[(a,b,b+1,a+1),(a+2,a+3,b+3,b+2),(a,a+2,b+2,b),(a+1,b+1,b+3,a+3)]
+    me=mesh(v,f); import bmesh; bm=bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm,faces=bm.faces); bm.to_mesh(me); bm.free()
+    add(me,'paint',.015,Matrix(),p)
+    for z,m in((-hw-.035,'steel'),(hw+.035,'steel'),(-.05,'dark')):   # metal trim and a seam, like the base fenders
+        for k in range(n):
+            c=[(q*(R1+.004)*math.cos(a),(R1+.004)*math.sin(a),z) for a in(A[k],A[k+1])]; tube(*c,.014 if m=='steel' else .007,m,p)
+    for k in range(1,n,2): cyl((q*(R1+.004)*math.cos(A[k]),(R1+.004)*math.sin(A[k]),.06),.016,.02,'steel',(0,90,math.degrees(math.atan2(math.sin(A[k]),q*math.cos(A[k])))),0,n=8,par=p)
     return p
 def thrust(c,r,l,t,par=None,rot=(180,0,0)):
     if t<.1: return
     cyl(c,r*.7,l*t*1.25,'flame',rot,0,r2=.02,par=par); cyl(c,r*.35,l*t*.8,'flame',rot,0,r2=.01,par=par)
-def look_A(t):   # ring wheels that fold flat
-    buggy_body(); turret((0,-.24,1.38))
-    a=t
-    for q in(-1,1):
-        for y in(-.92,.88):
-            x=q*lerp(.72,.98,a); z=lerp(.46,.50,a)
-            tube((q*.45,y,.55),(x,y,z),.06,'steel'); ring((x,y,z),(0,q*lerp(90,8,a),0),t,spin=40*t)
-            box((q*.64,y,.98 if y>0 else .96),(.26,.6,.05),'paint',.02,(0,q*8,0))
-def look_B(t):   # mech-armour inspired: legs + jets
-    prof([(-1.15,.45),(1.0,.45),(1.42,.62),(1.38,.76),(-1.2,.74)],1.12,'dark')
-    prof([(.35,.66),(1.4,.66),(1.42,.78),(1.1,.92),(.35,1.04)],1.0,'paint',.05,w2=.78)
-    prof([(-.75,.66),(.45,.66),(.42,1.02),(-.75,1.06)],1.24,'paint',.05,w2=1.1)
-    prof([(.42,1.0),(.02,1.32),(-.55,1.32),(-.68,1.02)],.98,'glass',.02,w2=.78)
-    box((0,-.3,1.34),(.8,.56,.07),'paint',.03); box((0,.95,.94),(.2,.5,.05),'holmium',.015,(-13,0,0))
-    engine(-1.0,.76,.5); lamps(1.40,.72,.36,.1); turret((0,-.3,1.41))
-    def g(q):
-        # shoulder jets
-        p=piv((q*.62,-.98,.98),(lerp(0,-38,t),0,0))
-        cyl((0,0,0),.25,.62,'steel',par=p); cyl((0,0,.33),.25,.12,'paint',r2=.15,par=p); torus((0,0,.14),.25,.035,'holmium',par=p)
-        cyl((0,0,-.40),.19,.2,'dark',(180,0,0),r2=.26,par=p); cyl((0,0,-.49),.2,.03,'glow' if t>.1 else 'dark',bev=0,par=p); thrust((0,0,-.5-.35*t),.3,.7,t,p)
-        # four legs with foot pads and small lift jets
-        for y,k in((.92,1),(-.45,-1)):
-            box((q*.66,y,.66),(.3,.5,.26),'paint',.05)
-            h=piv((q*.74,y,.6),(0,-q*lerp(0,-62,t),0)); L=lerp(.5,.34,t)
-            tube((0,0,0),(q*.12,0,-L),.065,'steel',h); tube((0,.1,0),(q*.12,.06,-L),.03,'copper',h)
-            box((q*.14,0,-L-.03),(.34,.4,.08),'dark',.025,par=h)
-            cyl((q*.60,y,.50),.14,.05,'glow' if t>.1 else 'dark',bev=0); thrust((q*.60,y,.42-.16*t),.2,.36,t)
-        box((q*.24,-1.36,.7),(.14,.04,.08),'tail',.005)
-    mir(g)
-def look_C(t):   # low skiff on two magnetic rails
-    prof([(-1.25,.42),(.95,.42),(1.5,.55),(1.42,.66),(-1.3,.72)],.92,'dark',.03)
-    prof([(-.7,.62),(1.46,.58),(1.2,.76),(.3,.93),(-.7,.97)],.94,'paint',.05,w2=.72)
-    prof([(.5,.88),(.0,1.2),(-.5,1.2),(-.72,.92)],.8,'glass',.03,w2=.6)
-    box((0,-.33,1.21),(.62,.44,.06),'paint',.03); engine(-1.0,.72,.56); turret((0,-.33,1.27),.92)
-    lamps(1.36,.64,.27,.085)
-    def g(q):
-        x=q*lerp(.72,.88,t); z=lerp(.24,.42,t)
-        for y in(.72,-.72): tube((q*.38,y,.56),(x,y,z+.1),.07,'steel'); 
-        prof([(-1.3,-.14),(1.15,-.14),(1.5,.02),(1.2,.16),(-1.35,.16)],.32,'dark',.05,c=(x,0,z))
-        prof([(-1.15,.1),(1.12,.1),(1.0,.23),(-1.1,.23)],.26,'paint',.04,c=(x,0,z))
-        for y in(-.8,-.45,-.1,.25,.6): box((x,y,z+.03),(.37,.13,.33),'holmium' ,.02)
-        box((x,0,z-.15),(.2,2.3,.03),'glow' if t>.1 else 'dark',0); box((x+q*.165,0,z-.02),(.02,2.2,.045),'glow' if t>.1 else 'dark',0)
-        cyl((x,-1.4,z+.01),.13,.14,'steel',(90,0,0)); cyl((x,-1.48,z+.01),.1,.03,'glow' if t>.1 else 'dark',(90,0,0),0); thrust((x,-1.5-.25*t,z+.01),.17,.5,t,rot=(90,0,0))
-        prof([(-1.4,.75),(-.95,.75),(-1.25,1.12),(-1.45,1.12)],.05,'paint',.015,x=q*.42)
-        box((q*.26,-1.32,.64),(.16,.04,.05),'tail',.005)
-    mir(g)
-LOOKS=dict(A=look_A,B=look_B,C=look_C)
-def build(l,t,heading,z=.62):
-    """heading degrees clockwise from north"""
-    reset(); LOOKS[l](t); s.root.location=(0,0,z*t); s.root.rotation_euler=(0,0,R(-heading))
 def stage(w,h,ppt,samples=48,ground=True,cy=0.35):
     sc=bpy.context.scene; sc.render.engine='CYCLES'; sc.cycles.samples=samples; sc.cycles.use_denoising=True; sc.cycles.device='CPU'
     sc.render.resolution_x=w; sc.render.resolution_y=h; sc.view_settings.view_transform='Standard'
@@ -214,19 +146,3 @@ def stage(w,h,ppt,samples=48,ground=True,cy=0.35):
         nt.links.new(no.outputs[0],r.inputs[0]); nt.links.new(r.outputs[0],b.inputs['Base Color']); g.data.materials[0]=m
 def shot(path):
     bpy.context.scene.render.filepath=path; bpy.ops.render.render(write_still=True)
-def bloom(path):
-    from PIL import Image,ImageFilter; import numpy as np
-    im=Image.open(path).convert('RGB'); a=np.asarray(im).astype(float)
-    k=np.clip((a[...,2]-a[...,0]-70)/60,0,1)*(a[...,2]>200); h=Image.fromarray((a*k[...,None]).astype('uint8')); w=im.width
-    g=sum(np.asarray(h.filter(ImageFilter.GaussianBlur(w*f))).astype(float)*c for f,c in((.008,.7),(.025,.7)))
-    Image.fromarray((255-(255-a)*(255-np.clip(g,0,255))/255).astype('uint8')).save(path)
-if __name__=='__main__':
-    mode=sys.argv[1]
-    for l in (sys.argv[2] if len(sys.argv)>2 else 'ABC'):
-        if mode=='big':
-            for t in(0,1): build(l,t,140); stage(900,760,205,48,cy=.75); f=f'out/{l}{t}.png'; shot(os.path.abspath(f)); bloom(f)
-        if mode=='anim':
-            for i in range(9):
-                u=i/8; u=u*u*(3-2*u); build(l,u,140); stage(400,360,92,12,cy=.8); f=f'out/an_{l}{i}.png'; shot(os.path.abspath(f)); bloom(f)
-        if mode=='game':
-            for i in range(8): build(l,1 if i%2 else 0,i*45); stage(240,220,64,20,cy=.7); f=f'out/g_{l}{i}.png'; shot(os.path.abspath(f)); bloom(f)
