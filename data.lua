@@ -85,34 +85,28 @@ car.icon_size = 64
 -- Moving parts, also drawn by control.lua, which picks the frame:
 --   gear and its colour mask: 8 steps for each direction, from folded to wheels down
 --   glow of the jet and rings: 4 flickering frames for each direction
-local function moving_part(name, width, height, shift, frame_count)
-  local animation = sheet(name, width, height, shift)
-  animation.type = "animation"
-  animation.name = "jet-car-" .. name
-  animation.filename = nil
-  animation.line_length = nil
-  animation.frame_count = frame_count
-  animation.stripes = {}
-  for part = 1, 2 do
-    animation.stripes[part] = {
-      filename = GRAPHICS .. name .. "-" .. part .. ".png",
-      width_in_frames = 8,
-      height_in_frames = frame_count / 2 / 8
-    }
+-- An animation can have 255 frames at most, so each part is split into four, with 16
+-- directions each. There are two of those in a file.
+local function moving_part(name, width, height, shift, frames_per_direction)
+  local frame_count = 16 * frames_per_direction
+  for quarter = 0, 3 do
+    local animation = sheet(name .. "-" .. math.floor(quarter / 2) + 1, width, height, shift)
+    animation.type = "animation"
+    animation.name = "jet-car-" .. name .. "-" .. quarter
+    animation.frame_count = frame_count
+    animation.y = quarter % 2 * frame_count / animation.line_length * height
+    if name == "glow" then
+      animation.blend_mode = "additive"
+      animation.draw_as_glow = true
+    end
+    data:extend({animation})
   end
-  return animation
 end
 
-local glow = moving_part("glow", 337, 239, util.by_pixel(2.25, -8.25), 64 * 4)
-glow.blend_mode = "additive"
-glow.draw_as_glow = true
-
-data:extend({
-  shadow,
-  moving_part("gear", 229, 179, util.by_pixel(2.25, -4.25), 64 * 8),
-  moving_part("gear-mask", 225, 173, util.by_pixel(2.25, -4.25), 64 * 8),
-  glow
-})
+data:extend({shadow})
+moving_part("gear", 229, 179, util.by_pixel(2.25, -4.25), 8)
+moving_part("gear-mask", 225, 173, util.by_pixel(2.25, -4.25), 8)
+moving_part("glow", 337, 239, util.by_pixel(2.25, -8.25), 4)
 
 local item = table.deepcopy(data.raw["item-with-entity-data"]["car"])
 item.name = "jet-car"

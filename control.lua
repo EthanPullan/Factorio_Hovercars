@@ -39,6 +39,7 @@ local GUNS = {
 local FLIGHT_TICKS = 30 -- time to land or take off
 local SHADOW_IN_FLIGHT = {x = 0.6, y = 0.9} -- tiles away from the landed shadow
 local DIRECTIONS = 64 -- pictures of the car, clockwise from north
+local PARTS = {gear = "jet-car-gear-", gear_mask = "jet-car-gear-mask-", glow = "jet-car-glow-"}
 local GEAR_STEPS = 8 -- pictures per direction, from folded to wheels down
 local GLOW_FRAMES = 4
 local GLOW_TICKS = 3 -- each glow picture stays this long
@@ -173,10 +174,10 @@ local function attach_pictures(mount)
       surface = mount.car.surface
     }
   end
-  for part, animation in pairs{gear = "jet-car-gear", gear_mask = "jet-car-gear-mask", glow = "jet-car-glow"} do
+  for part, animation in pairs(PARTS) do
     if not (mount[part] and mount[part].valid) then
       mount[part] = rendering.draw_animation{
-        animation = animation,
+        animation = animation .. "0",
         animation_speed = 0,
         render_layer = PARTS_LAYER,
         target = mount.car,
@@ -190,10 +191,15 @@ local function attach_pictures(mount)
   mount.flying = nil
 end
 
-local function show_frame(mount, part, frame)
-  if mount.frames[part] == frame then return end
-  mount.frames[part] = frame
-  mount[part].animation_offset = frame
+-- Each part is four animations, for a quarter of the directions each (see data.lua).
+local function show_part(mount, part, direction, frames_per_direction, frame)
+  local quarter = math.floor(direction / DIRECTIONS * 4)
+  local offset = (direction - quarter * DIRECTIONS / 4) * frames_per_direction + frame
+  local shown = quarter * 1000 + offset
+  if mount.frames[part] == shown then return end
+  mount.frames[part] = shown
+  mount[part].animation = PARTS[part] .. quarter
+  mount[part].animation_offset = offset
 end
 
 -- True over ground a normal car could stand on: no water, cliffs or buildings.
@@ -227,9 +233,12 @@ local function animate(mount, tick)
 
   local direction = math.floor(car.orientation * DIRECTIONS + 0.5) % DIRECTIONS
   local step = math.floor((1 - mount.height) * (GEAR_STEPS - 1) + 0.5)
-  show_frame(mount, "shadow", direction)
-  show_frame(mount, "gear", direction * GEAR_STEPS + step)
-  show_frame(mount, "gear_mask", direction * GEAR_STEPS + step)
+  if mount.frames.shadow ~= direction then
+    mount.frames.shadow = direction
+    shadow.animation_offset = direction
+  end
+  show_part(mount, "gear", direction, GEAR_STEPS, step)
+  show_part(mount, "gear_mask", direction, GEAR_STEPS, step)
   -- The glow is drawn to fit the folded wheels.
   local flying = step == 0
   if mount.flying ~= flying then
@@ -237,7 +246,7 @@ local function animate(mount, tick)
     mount.glow.visible = flying
   end
   if flying then
-    show_frame(mount, "glow", direction * GLOW_FRAMES + math.floor(tick / GLOW_TICKS) % GLOW_FRAMES)
+    show_part(mount, "glow", direction, GLOW_FRAMES, math.floor(tick / GLOW_TICKS) % GLOW_FRAMES)
   end
 end
 
