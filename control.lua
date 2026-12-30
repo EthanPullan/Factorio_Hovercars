@@ -31,7 +31,7 @@ local SWATCH = PANEL .. "-swatch"
 local CHANNELS = {{name = "red", key = "r"}, {name = "green", key = "g"}, {name = "blue", key = "b"}}
 local MAGAZINES = 2 -- most that a turret holds copies of
 local RELOAD_BELOW = 2 -- magazines left in a car's ammo slot
-local RELOAD_TICKS = 10
+local CHECK_TICKS = 10 -- how often to reload, and to look for new engine tuning
 -- `slot` is the car's ammo slot, for ammo of this `category`. `weapon` is the item to fit in the weapon slot, once
 -- `technology` is researched. `round` is what the turret fires in place of `item` (see
 -- data.lua). `auto` is the checkbox's starting state.
@@ -69,6 +69,12 @@ local STORM_ROLL_TICKS = 10 * 60
 local STORM_CHANCE = 0.25
 local STORM_CHARGE = 0.2 -- share of each battery's capacity
 
+local RETREAT_TECHNOLOGY = "jet-car-retreat"
+local RETREAT_BELOW = 0.25 -- share of full health
+local HOME = PANEL .. "-home"
+local HOME_BUTTON = PANEL .. "-set-home"
+local RETREAT = PANEL .. "-retreat"
+
 local FUSION_TECHNOLOGY = "jet-car-fusion"
 local FUSION_REACTOR = "jet-car-fusion-reactor"
 
@@ -84,6 +90,8 @@ local PARTS_LAYER = "air-entity-info-icon"
 local LANDING_CHECK_TICKS = 15
 local STOPPED = 0.001 -- tiles per tick
 local SPEED_PER_LEVEL = 0.1 -- extra top speed for each quality level
+local TUNING_TECHNOLOGY = "jet-car-engine-tuning"
+local SPEED_PER_TUNING = 0.035 -- extra top speed for each level of that research
 
 local DEFAULT_COLOR = {r = 1, g = 0.55, b = 0.1, a = 0.5}
 
@@ -104,8 +112,10 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   auto (gun key -> checkbox state), turrets (gun key -> turret entity),
 --   rounds (gun key -> rounds that turret held after it was last loaded),
 --   weapon_quality (of the gun in the weapon slot),
---   health (as of the last tick), and route (list of positions) while the remote is
---   flying the car.
+--   health (as of the last tick, or the last hit in this one),
+--   home ({surface index, x, y}), retreat (checkbox state), retreated (whether it has
+--   since its health was last above the limit), last_health (as of the last tick), and
+--   route (list of positions) while the car is flying on its own.
 -- storage.lent_colors: player index -> {car, lent, own} while a player is in a car.
 -- storage.selections: player index -> unit number -> circle drawn around a car that
 --   player selected with the remote.
@@ -372,9 +382,16 @@ end
 
 -- Engine
 
+-- Top speed compared to a normal quality car without engine tuning.
+local function speed_factor(car)
+  -- The level is the one to research next, starting at 1.
+  local tuned = car.force.technologies[TUNING_TECHNOLOGY].level - 1
+  return 1 + SPEED_PER_LEVEL * car.quality.level + SPEED_PER_TUNING * tuned
+end
+
 local function set_speed(car)
   -- Top speed follows the square root of engine power, hence the square.
-  car.effectivity_modifier = (1 + SPEED_PER_LEVEL * car.quality.level) ^ 2
+  car.effectivity_modifier = speed_factor(car) ^ 2
 end
 
 -- Someone took this car's reactor out this tick, so it is in the trunk or on a player.
@@ -518,9 +535,30 @@ local function follow_route(mount)
   local turn = (heading - car.orientation + 0.5) % 1 - 0.5 -- the short way round
   car.orientation = (car.orientation + math.max(-CALL_TURN, math.min(CALL_TURN, turn))) % 1
 
-  local speed = math.min(CALL_SPEED * (1 + SPEED_PER_LEVEL * car.quality.level), distance * 0.05)
+  local speed = math.min(CALL_SPEED * speed_factor(car), distance * 0.05)
   if math.abs(turn) > 0.1 then speed = math.min(speed, 0.1) end -- turn first, then go
   car.speed = math.min(speed, math.max(car.speed, 0) + CALL_ACCELERATION)
+end
+
+-- Sends an empty car home when a hit leaves it badly damaged. It does so once, so that
+-- the remote can send it elsewhere after that.
+local function check_retreat(mount)
+  local car = mount.car
+  local before = mount.last_health or car.health
+  mount.last_health = car.health
+  if car.health >= RETREAT_BELOW * car.max_health then
+    mount.retreated = nil
+    return
+  end
+  local home = mount.home
+  if mount.retreated or not mount.retreat or car.health >= before
+    or not home or home.surface ~= car.surface.index
+    or not is_empty(car) or not is_researched(car.force, RETREAT_TECHNOLOGY) then
+    return
+  end
+  mount.retreated = true
+  mount.route = {{x = home.x, y = home.y}}
+  car.force.add_custom_alert(car, {type = "item", name = "jet-car"}, {"jet-car-gui.retreating"}, true)
 end
 
 local function holds_remote(player)
@@ -633,6 +671,7 @@ local function set_up(car)
   for _, gun in pairs(GUNS) do
     if mount.auto[gun.key] == nil then mount.auto[gun.key] = gun.auto end
   end
+  if mount.retreat == nil then mount.retreat = true end
   mount.turrets = mount.turrets or {}
   if not mount.rounds then return_magazines(mount) end
   -- The game stores a car's colour in its item, so a car placed again keeps it.
@@ -816,12 +855,14 @@ script.on_event(defines.events.on_tick, function(event)
       mount.health = car.health
       if is_researched(car.force, FUSION_TECHNOLOGY) then run_on_fusion(car) end
       if (event.tick + id) % STORM_ROLL_TICKS == 0 then charge_in_storm(mount) end
+      check_retreat(mount)
       if mount.route then follow_route(mount) end
       if mount.shadow.valid then animate(mount, event.tick) end
       local target
-      local reloading = (event.tick + id) % RELOAD_TICKS == 0
+      local checking = (event.tick + id) % CHECK_TICKS == 0
+      if checking then set_speed(car) end
       for _, gun in pairs(GUNS) do
-        if reloading then reload(car, gun) end
+        if checking then reload(car, gun) end
         local turret = update_turret(mount, gun)
         if turret then target = target or turret.shooting_target end
       end
@@ -858,8 +899,8 @@ end
 script.on_event(defines.events.on_player_mined_entity, on_mined, filters)
 script.on_event(defines.events.on_robot_mined_entity, on_mined, filters)
 
--- The panel beside the car's own window: the weapon slot, colour sliders, and a
--- checkbox for each gun
+-- The panel beside the car's own window: the weapon slot, colour sliders, the home spot,
+-- and a checkbox for each gun
 
 -- Car colours are half transparent; the preview bar should not be.
 local function solid(color)
@@ -870,6 +911,13 @@ local function opened_mount(player_index)
   local car = game.get_player(player_index).opened
   if not car or car.object_name ~= "LuaEntity" or not is_jet_car(car) then return end
   return storage.mounts[car.unit_number]
+end
+
+local function home_text(mount)
+  local home = mount.home
+  if not home then return {"jet-car-gui.no-home"} end
+  if home.surface ~= mount.car.surface.index then return {"jet-car-gui.home-elsewhere"} end
+  return {"jet-car-gui.home-at", math.floor(home.x), math.floor(home.y)}
 end
 
 script.on_event(defines.events.on_gui_opened, function(event)
@@ -916,6 +964,19 @@ script.on_event(defines.events.on_gui_opened, function(event)
     }
   end
 
+  if is_researched(car.force, RETREAT_TECHNOLOGY) then
+    panel.add{type = "label", caption = {"jet-car-gui.auto-retreat"}, style = "caption_label"}
+    panel.add{
+      type = "checkbox",
+      name = RETREAT,
+      caption = {"jet-car-gui.retreat"},
+      tooltip = {"jet-car-gui.retreat-tooltip"},
+      state = mount.retreat
+    }
+    panel.add{type = "label", name = HOME, caption = home_text(mount)}
+    panel.add{type = "button", name = HOME_BUTTON, caption = {"jet-car-gui.set-home"}}
+  end
+
   if not is_researched(car.force, TARGETING_TECHNOLOGY) then return end
   panel.add{type = "label", caption = {"jet-car-gui.auto-fire"}, style = "caption_label"}
   for _, gun in pairs(GUNS) do
@@ -932,9 +993,17 @@ script.on_event(defines.events.on_gui_opened, function(event)
 end)
 
 script.on_event(defines.events.on_gui_click, function(event)
-  if event.element.name ~= WEAPON_SLOT then return end
+  local name = event.element.name
+  if name ~= WEAPON_SLOT and name ~= HOME_BUTTON then return end
   local mount = opened_mount(event.player_index)
-  if mount then use_weapon_slot(game.get_player(event.player_index), mount) end
+  if not mount then return end
+  if name == WEAPON_SLOT then
+    use_weapon_slot(game.get_player(event.player_index), mount)
+  else
+    local car = mount.car
+    mount.home = {surface = car.surface.index, x = car.position.x, y = car.position.y}
+    event.element.parent[HOME].caption = home_text(mount)
+  end
 end)
 
 script.on_event(defines.events.on_gui_value_changed, function(event)
@@ -951,6 +1020,11 @@ script.on_event(defines.events.on_gui_value_changed, function(event)
 end)
 
 script.on_event(defines.events.on_gui_checked_state_changed, function(event)
+  if event.element.name == RETREAT then
+    local mount = opened_mount(event.player_index)
+    if mount then mount.retreat = event.element.state end
+    return
+  end
   for _, gun in pairs(GUNS) do
     if event.element.name == PANEL .. "-" .. gun.key then
       local mount = opened_mount(event.player_index)

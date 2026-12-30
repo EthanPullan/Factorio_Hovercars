@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.5
+Date: 2026-12-30
+  Features:
+    - Added engine tuning, an endless research that makes every jet car 3.5% faster with each level. Each level costs twice as much as the last.
+    - Added auto retreat research. Set a home spot in the car's window, and the car flies there when a hit leaves it below 25% health with nobody in it.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.4
 Date: 2026-12-30
   Changes:

@@ -33,6 +33,8 @@ The recipe is mech armor's ingredients plus a car.
 | **Storm charging** | Fulgora's storms can charge the batteries in the grid | Lightning collector | 500 |
 | **Tungsten plating** | Stops 60% of physical damage | Metallurgic science pack | 1000 |
 | **Fusion drive** | No fuel needed, and as fast as the best fuel | Portable fusion reactor | 2000 |
+| **Auto retreat** | An empty car flies home when badly damaged | Remote control | 1000 |
+| **Engine tuning** | 3.5% more top speed for each level, without end | Auto retreat, storm charging, tungsten plating | 1000, doubling each level |
 
 Every upgrade needs the jet car first, and applies to all your jet cars once researched.
 

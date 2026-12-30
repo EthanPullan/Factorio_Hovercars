@@ -230,6 +230,17 @@ add_on(
 )
 add_on("jet-car-autonomous-targeting", "spidertron", "gun-turret", 2000, packs_of("spidertron"))
 
+add_on("jet-car-retreat", "jet-car-remote", "repair-pack", 1000, {})
+
+-- Engine tuning never ends, and each level costs twice as much. It follows the upgrades
+-- that are not weapons, except the fusion drive, so that it needs nothing from Aquilo.
+add_on("jet-car-engine-tuning", "jet-car-plating", "engine", nil, {{"metallurgic-science-pack", 1}})
+local tuning = data.raw["technology"]["jet-car-engine-tuning"]
+tuning.prerequisites = {"jet-car-retreat", "jet-car-storm-charging", "jet-car-plating"}
+tuning.unit.count_formula = "2^(L-1)*1000"
+tuning.max_level = "infinite"
+tuning.upgrade = true
+
 -- Autonomous targeting: base game gun turrets, invisible and untouchable, that
 -- control.lua keeps on top of the car, one for each of its guns.
 
