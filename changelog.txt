@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.6
+Date: 2026-12-30
+  Changes:
+    - Auto retreat goes to the planet's spawn point when the car has no home on that planet.
+    - Auto retreat waits a minute after a retreat before the next one, and does nothing within 20 tiles of home.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.5
 Date: 2026-12-30
   Features:

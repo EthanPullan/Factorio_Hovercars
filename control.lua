@@ -71,6 +71,8 @@ local STORM_CHARGE = 0.2 -- share of each battery's capacity
 
 local RETREAT_TECHNOLOGY = "jet-car-retreat"
 local RETREAT_BELOW = 0.25 -- share of full health
+local RETREAT_COOLDOWN = 60 * 60 -- ticks after a retreat ends before the next one
+local RETREAT_DISTANCE = 20 -- tiles from home within which a car stays put
 local HOME = PANEL .. "-home"
 local HOME_BUTTON = PANEL .. "-set-home"
 local RETREAT = PANEL .. "-retreat"
@@ -114,8 +116,10 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   weapon_quality (of the gun in the weapon slot),
 --   health (as of the last tick, or the last hit in this one),
 --   home ({surface index, x, y}), retreat (checkbox state), retreated (whether it has
---   since its health was last above the limit), last_health (as of the last tick), and
---   route (list of positions) while the car is flying on its own.
+--   since its health was last above the limit), retreating (while it does),
+--   next_retreat (tick from which it may again), last_health (as of the last tick), and
+--   route (list of positions, with `retreat` set on the way home) while the car is
+--   flying on its own.
 -- storage.lent_colors: player index -> {car, lent, own} while a player is in a car.
 -- storage.selections: player index -> unit number -> circle drawn around a car that
 --   player selected with the remote.
@@ -540,24 +544,40 @@ local function follow_route(mount)
   car.speed = math.min(speed, math.max(car.speed, 0) + CALL_ACCELERATION)
 end
 
+-- Where a car retreats to: the home set in its window, or else its planet's spawn point.
+local function retreat_spot(mount)
+  local car, home = mount.car, mount.home
+  if home and home.surface == car.surface.index then return home end
+  return car.force.get_spawn_position(car.surface)
+end
+
 -- Sends an empty car home when a hit leaves it badly damaged. It does so once, so that
 -- the remote can send it elsewhere after that.
 local function check_retreat(mount)
   local car = mount.car
+  if mount.retreating and not (mount.route and mount.route.retreat) then
+    -- It arrived, or someone took over.
+    mount.retreating = nil
+    mount.next_retreat = game.tick + RETREAT_COOLDOWN
+  end
+
   local before = mount.last_health or car.health
   mount.last_health = car.health
   if car.health >= RETREAT_BELOW * car.max_health then
     mount.retreated = nil
     return
   end
-  local home = mount.home
-  if mount.retreated or not mount.retreat or car.health >= before
-    or not home or home.surface ~= car.surface.index
+  if car.health >= before or mount.retreated or not mount.retreat
+    or game.tick < (mount.next_retreat or 0)
     or not is_empty(car) or not is_researched(car.force, RETREAT_TECHNOLOGY) then
     return
   end
+  local spot = retreat_spot(mount)
+  local dx, dy = spot.x - car.position.x, spot.y - car.position.y
+  if dx * dx + dy * dy < RETREAT_DISTANCE ^ 2 then return end
   mount.retreated = true
-  mount.route = {{x = home.x, y = home.y}}
+  mount.retreating = true
+  mount.route = {{x = spot.x, y = spot.y}, retreat = true}
   car.force.add_custom_alert(car, {type = "item", name = "jet-car"}, {"jet-car-gui.retreating"}, true)
 end
 
@@ -915,8 +935,7 @@ end
 
 local function home_text(mount)
   local home = mount.home
-  if not home then return {"jet-car-gui.no-home"} end
-  if home.surface ~= mount.car.surface.index then return {"jet-car-gui.home-elsewhere"} end
+  if not home or home.surface ~= mount.car.surface.index then return {"jet-car-gui.home-spawn"} end
   return {"jet-car-gui.home-at", math.floor(home.x), math.floor(home.y)}
 end
 

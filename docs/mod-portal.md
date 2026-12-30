@@ -30,7 +30,7 @@ A car with a jet on the back and mech armor's flight. Needs Space Age.
 - **Storm charging:** Fulgora's storms can charge the car's batteries.
 - **Tungsten plating:** stops 60% of physical damage.
 - **Fusion drive:** no more fuel, and as fast as the best fuel.
-- **Auto retreat:** an empty car flies back to its home spot when badly damaged.
+- **Auto retreat:** an empty car flies back to its home spot, or the spawn point, when badly damaged.
 - **Engine tuning:** endless levels of 3.5% more top speed.
 
 The jet car is unlocked after mech armor and automobilism. Its recipe is mech armor's ingredients plus a car.
