@@ -150,7 +150,7 @@ data:extend({
 
 -- Versions of the car. Its guns and trunk size are fixed in its prototype, so there is a
 -- hidden car for each combination, named in this order:
---   jet-car [-railgun or -tesla] [-quality] [-with-quality of the gun, if better]
+--   jet-car [-railgun or -tesla] [-quality] [-with-quality of the gun]
 -- control.lua swaps in the right one. All of them look and are called the same.
 
 data:extend({grid, car, item, recipe, technology})
@@ -170,20 +170,26 @@ local function add_version(name, gun, inventory_size)
   data:extend({version})
 end
 
--- A car's guns get longer range from the car's quality. This is the gun for one that was
--- fitted at a better quality than the car's: it adds the rest of that gun's range.
+-- A car's guns get longer range from the car's quality, but the game shows no quality on
+-- them. This is a gun fitted at a quality of its own: it shows that quality's badge, and
+-- if it is better than the car, it adds the rest of its range.
 local function range_multiplier(quality)
   return quality.range_multiplier or math.min(1 + 0.1 * quality.level, 3)
 end
 
-local function better_gun(gun_name, car_quality, gun_quality)
+local function quality_gun(gun_name, car_quality, gun_quality)
   local gun = table.deepcopy(data.raw["gun"][gun_name])
   gun.name = "jet-car-" .. gun_name .. "-" .. car_quality.name .. "-" .. gun_quality.name
   gun.localised_name = {"item-name." .. gun_name}
   gun.hidden = true
   gun.auto_recycle = false
-  gun.attack_parameters.range =
-    gun.attack_parameters.range * range_multiplier(gun_quality) / range_multiplier(car_quality)
+  gun.icons = gun.icons or {{icon = gun.icon, icon_size = gun.icon_size}}
+  gun.icon = nil
+  local badge = gun_quality.icons and gun_quality.icons[1] or gun_quality
+  local size = badge.icon_size or 64
+  table.insert(gun.icons, {icon = badge.icon, icon_size = size, scale = 16 / size, shift = {-8, 8}})
+  gun.attack_parameters.range = gun.attack_parameters.range
+    * math.max(1, range_multiplier(gun_quality) / range_multiplier(car_quality))
   data:extend({gun})
   return gun.name
 end
@@ -203,9 +209,9 @@ for suffix, gun in pairs({[""] = false, ["-railgun"] = "railgun", ["-tesla"] = "
       inventory_size = math.floor(inventory_size * multiplier)
     end
     if name ~= "jet-car" then add_version(name, gun, inventory_size) end
-    for _, better in pairs(gun and qualities or {}) do
-      if better.level > quality.level then
-        add_version(name .. "-with-" .. better.name, better_gun(gun, quality, better), inventory_size)
+    for _, own in pairs(gun and qualities or {}) do
+      if own.level > 0 then
+        add_version(name .. "-with-" .. own.name, quality_gun(gun, quality, own), inventory_size)
       end
     end
   end
@@ -367,9 +373,13 @@ local remote = {
     {icon = spidertron_remote.icon},
     {icon = item.icon, scale = 0.25, shift = {8, 8}}
   },
-  flags = {"not-stackable", "excluded-from-character-lift-weight"},
+  -- As the blueprint has them, which also goes in the hotbar and its item list.
+  flags = {"not-stackable", "spawnable", "always-show", "excluded-from-character-lift-weight"},
   auto_recycle = false,
-  subgroup = spidertron_remote.subgroup,
+  subgroup = "tool",
+  inventory_move_sound = spidertron_remote.inventory_move_sound,
+  pick_sound = spidertron_remote.pick_sound,
+  drop_sound = spidertron_remote.drop_sound,
   order = "z[jet-car-remote]",
   stack_size = 1,
   select = selection(spidertron_remote.select),

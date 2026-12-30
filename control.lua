@@ -27,6 +27,7 @@
 
 local TARGETING_TECHNOLOGY = "jet-car-autonomous-targeting"
 local PANEL = "jet-car-panel"
+local BONUS = "jet-car-bonus"
 local SWATCH = PANEL .. "-swatch"
 local CHANNELS = {{name = "red", key = "r"}, {name = "green", key = "g"}, {name = "blue", key = "b"}}
 local MAGAZINES = 2 -- most that a turret holds copies of
@@ -396,11 +397,14 @@ end
 
 -- Engine
 
+local function tuning_bonus(force)
+  -- The level is the one to research next, starting at 1.
+  return SPEED_PER_TUNING * (force.technologies[TUNING_TECHNOLOGY].level - 1)
+end
+
 -- Top speed compared to a normal quality car without engine tuning.
 local function speed_factor(car)
-  -- The level is the one to research next, starting at 1.
-  local tuned = car.force.technologies[TUNING_TECHNOLOGY].level - 1
-  return 1 + SPEED_PER_LEVEL * car.quality.level + SPEED_PER_TUNING * tuned
+  return 1 + SPEED_PER_LEVEL * car.quality.level + tuning_bonus(car.force)
 end
 
 local function set_speed(car)
@@ -628,6 +632,10 @@ script.on_event(defines.events.on_lua_shortcut, function(event)
   local player = game.get_player(event.player_index)
   if not player.cursor_stack or not player.clear_cursor() then return end
   local inventory = player.get_main_inventory()
+  -- A new one goes through the inventory, so that putting it away returns it there.
+  if inventory and not inventory.find_item_stack(JET_REMOTE) then
+    inventory.insert{name = JET_REMOTE}
+  end
   local kept = inventory and inventory.find_item_stack(JET_REMOTE)
   if kept then
     player.cursor_stack.swap_stack(kept)
@@ -728,13 +736,13 @@ end
 -- Swapping cars
 
 -- The version of this car that carries this gun, with a trunk that fits its quality, and
--- with more range for a gun of better quality than the car (see data.lua).
+-- with the badge and range of a gun that has a quality of its own (see data.lua).
 local function version_with(car, gun, weapon_quality)
   local name = gun and "jet-car-" .. gun.key or "jet-car"
   local bigger = name .. "-" .. car.quality.name
   if prototypes.entity[bigger] then name = bigger end
-  local better = name .. "-with-" .. (weapon_quality or "normal")
-  return prototypes.entity[better] and better or name
+  local with_quality = name .. "-with-" .. (weapon_quality or "normal")
+  return prototypes.entity[with_quality] and with_quality or name
 end
 
 local function move_contents(from, to)
@@ -968,7 +976,33 @@ local function home_text(mount)
   return {"jet-car-gui.home-at", math.floor(home.x), math.floor(home.y)}
 end
 
+-- The game's Bonuses window can't list a bonus made by a script, so this adds a block of
+-- the same style next to it.
+local function show_bonus(player)
+  local relative = player.gui.relative
+  if relative[BONUS] then relative[BONUS].destroy() end
+  local bonus = tuning_bonus(player.force)
+  if bonus == 0 then return end
+  local block = relative.add{
+    type = "frame",
+    name = BONUS,
+    direction = "vertical",
+    style = "bonus_card_frame",
+    anchor = {
+      gui = defines.relative_gui_type.bonus_gui,
+      position = defines.relative_gui_position.right
+    }
+  }
+  block.add{type = "sprite", sprite = "item/jet-car"}
+  block.add{type = "label", caption = {"entity-name.jet-car"}, style = "caption_label"}
+  block.add{type = "label", caption = {"jet-car-gui.speed-bonus", string.format("%g", bonus * 100)}}
+end
+
 script.on_event(defines.events.on_gui_opened, function(event)
+  if event.gui_type == defines.gui_type.bonus then
+    show_bonus(game.get_player(event.player_index))
+    return
+  end
   local car = event.entity
   if not is_jet_car(car) then return end
   local relative = game.get_player(event.player_index).gui.relative

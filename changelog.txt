@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.8
+Date: 2026-12-30
+  Graphics:
+    - A fitted railgun or tesla gun shows its quality on the gun symbol above the ammo slot.
+  Changes:
+    - The jet car's engine tuning bonus shows next to the Bonuses window.
+    - The jet car remote is set up like the game's blueprint, so that it can go in the hotbar.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.7
 Date: 2026-12-30
   Changes:
