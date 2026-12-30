@@ -29,7 +29,7 @@ local TARGETING_TECHNOLOGY = "jet-car-autonomous-targeting"
 local PANEL = "jet-car-panel"
 local SWATCH = PANEL .. "-swatch"
 local CHANNELS = {{name = "red", key = "r"}, {name = "green", key = "g"}, {name = "blue", key = "b"}}
-local MAGAZINES = 2 -- kept in each turret; the rest stays in the car's ammo slot
+local MAGAZINES = 2 -- most that a turret holds copies of
 -- `slot` is the car's ammo slot. `weapon` is the item to fit in the weapon slot, once
 -- `technology` is researched. `round` is what the turret fires in place of `item` (see
 -- data.lua). `auto` is the checkbox's starting state.
@@ -98,6 +98,7 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   car, height (0 landed, 1 flying), landing (boolean), color,
 --   shadow, gear, gear_mask, glow (render objects),
 --   auto (gun key -> checkbox state), turrets (gun key -> turret entity),
+--   rounds (gun key -> rounds that turret held after it was last loaded),
 --   weapon_quality (of the gun in the weapon slot),
 --   health (as of the last tick), and route (list of positions) while the remote is
 --   flying the car.
@@ -143,58 +144,87 @@ local function magazine_slot(turret)
   return turret.get_inventory(defines.inventory.turret_ammo)[1]
 end
 
--- Removes a gun's turret and hands its ammo to `receiver` (a car or an inventory).
-local function detach_turret(mount, gun, receiver)
-  local turret = mount.turrets[gun.key]
-  mount.turrets[gun.key] = nil
-  if not turret or not turret.valid then return end
-  local loaded = magazine_slot(turret)
-  if loaded.valid_for_read then
-    if gun.round then
-      receiver.insert{name = gun.item, count = loaded.count, quality = loaded.quality}
-    else
-      receiver.insert(loaded)
-    end
-  end
-  turret.destroy()
+local function rounds_in(stack)
+  if not stack.valid_for_read then return 0 end
+  return (stack.count - 1) * stack.prototype.magazine_size + stack.ammo
 end
 
--- Adds or removes turrets so that they match the car's guns and checkboxes.
-local function update_turrets(mount)
+local function take_rounds(stack, amount)
+  local left = rounds_in(stack) - amount
+  if left <= 0 then
+    stack.clear()
+    return
+  end
+  local size = stack.prototype.magazine_size
+  local count = math.ceil(left / size)
+  stack.count = count
+  stack.ammo = left - (count - 1) * size
+end
+
+local function remove_turrets(mount)
+  for _, turret in pairs(mount.turrets) do
+    if turret.valid then turret.destroy() end
+  end
+  mount.turrets = {}
+  mount.rounds = {}
+end
+
+-- Keeps a gun's turret on the car, loaded with copies of the ammo in the car's slot. What
+-- the turret fires is taken from the slot, so the slot always shows all the ammo there is.
+-- A turret with no ammo would flash the game's warning, so without ammo there is none.
+local function update_turret(mount, gun)
+  local car, turret = mount.car, mount.turrets[gun.key]
+  local slot = has_gun(car, gun) and car.get_inventory(defines.inventory.car_ammo)[gun.slot]
+  if turret and turret.valid and slot then
+    local fired = mount.rounds[gun.key] - rounds_in(magazine_slot(turret))
+    if fired > 0 and slot.valid_for_read then take_rounds(slot, fired) end
+  end
+
+  if not mount.auto[gun.key] or not slot or not slot.valid_for_read
+    or gun.item and slot.name ~= gun.item or not is_researched(car.force, TARGETING_TECHNOLOGY) then
+    if turret and turret.valid then turret.destroy() end
+    mount.turrets[gun.key] = nil
+    return
+  end
+
+  if turret and turret.valid then
+    turret.teleport(car.position)
+  else
+    turret = car.surface.create_entity{
+      name = gun.turret, position = car.position, force = car.force, quality = car.quality
+    }
+    if not turret then return end
+    turret.destructible = false
+    mount.turrets[gun.key] = turret
+  end
+
+  local loaded, name = magazine_slot(turret), gun.round or slot.name
+  local count = math.min(slot.count, MAGAZINES)
+  if not loaded.valid_for_read or loaded.name ~= name or loaded.quality.name ~= slot.quality.name then
+    loaded.set_stack{name = name, count = count, quality = slot.quality.name, ammo = slot.ammo}
+  else
+    if loaded.count ~= count then loaded.count = count end
+    if loaded.ammo ~= slot.ammo then loaded.ammo = slot.ammo end
+  end
+  mount.rounds[gun.key] = rounds_in(loaded)
+  return turret
+end
+
+-- Before 0.9.3 the turrets took magazines out of the car. Gives those back.
+local function return_magazines(mount)
   local car = mount.car
-  if not is_researched(car.force, TARGETING_TECHNOLOGY) then return end
   for _, gun in pairs(GUNS) do
-    if not mount.auto[gun.key] then
-      detach_turret(mount, gun, car)
-    elseif not mount.turrets[gun.key] and has_gun(car, gun) then
-      local turret = car.surface.create_entity{
-        name = gun.turret, position = car.position, force = car.force, quality = car.quality
+    local turret = mount.turrets[gun.key]
+    local loaded = turret and turret.valid and magazine_slot(turret)
+    if loaded and loaded.valid_for_read then
+      local stack = {
+        name = gun.item or loaded.name, count = loaded.count, quality = loaded.quality.name, ammo = loaded.ammo
       }
-      if turret then
-        turret.destructible = false
-        mount.turrets[gun.key] = turret
-      end
+      stack.count = stack.count - car.insert(stack)
+      if stack.count > 0 then car.surface.spill_item_stack{position = car.position, stack = stack} end
     end
   end
-end
-
-local function reload(car, turret, gun)
-  local loaded = magazine_slot(turret)
-  if loaded.valid_for_read and loaded.count >= MAGAZINES then return end
-  local spare = car.get_inventory(defines.inventory.car_ammo)[gun.slot]
-  if not spare.valid_for_read then return end
-  if not gun.round then
-    loaded.transfer_stack(spare, 1)
-  elseif spare.name == gun.item then
-    if not loaded.valid_for_read then
-      loaded.set_stack{name = gun.round, count = 1, quality = spare.quality}
-    elseif loaded.quality.name == spare.quality.name then
-      loaded.count = loaded.count + 1
-    else
-      return
-    end
-    spare.count = spare.count - 1
-  end
+  remove_turrets(mount)
 end
 
 local function is_shooting(occupant)
@@ -575,12 +605,12 @@ local function set_up(car)
     if mount.auto[gun.key] == nil then mount.auto[gun.key] = gun.auto end
   end
   mount.turrets = mount.turrets or {}
+  if not mount.rounds then return_magazines(mount) end
   -- The game stores a car's colour in its item, so a car placed again keeps it.
   mount.color = mount.color or car.color or (car.last_user and car.last_user.color) or DEFAULT_COLOR
   car.color = mount.color
   set_speed(car)
   attach_pictures(mount)
-  update_turrets(mount)
 end
 
 -- Swapping cars
@@ -604,9 +634,6 @@ local function move_contents(from, to)
       if old[slot].valid_for_read then new[slot].swap_stack(old[slot]) end
     end
   end
-  local old_trunk = from.get_inventory(defines.inventory.car_trunk)
-  local limit = old_trunk.get_bar()
-  if limit <= #old_trunk then to.get_inventory(defines.inventory.car_trunk).set_bar(limit) end
 
   local fuel, new_fuel = from.burner.inventory, to.burner.inventory
   for slot = 1, #fuel do
@@ -619,10 +646,14 @@ local function move_contents(from, to)
   end
 
   for _, equipment in pairs(from.grid.equipment) do
+    local ghost = equipment.type == "equipment-ghost" -- planned, waiting for robots
     local copy = to.grid.put{
-      name = equipment.name, quality = equipment.quality, position = equipment.position
+      name = ghost and equipment.ghost_name or equipment.name,
+      quality = equipment.quality,
+      position = equipment.position,
+      ghost = ghost
     }
-    if copy then
+    if copy and not ghost then
       if equipment.energy > 0 then copy.energy = equipment.energy end
       if equipment.shield > 0 then copy.shield = equipment.shield end
     end
@@ -706,7 +737,6 @@ local function use_weapon_slot(player, mount)
 
   -- The old gun's ammo does not fit the new one, so it goes back to the player.
   if old and old ~= new then
-    detach_turret(mount, old, car)
     local ammo = car.get_inventory(defines.inventory.car_ammo)[old.slot]
     if ammo.valid_for_read then
       give(player, ammo)
@@ -745,19 +775,13 @@ end
 script.on_init(set_up_all)
 script.on_configuration_changed(set_up_all)
 
-script.on_event(defines.events.on_research_finished, function(event)
-  if event.research.name == TARGETING_TECHNOLOGY then set_up_all() end
-end)
-
 script.on_event(defines.events.on_tick, function(event)
   collect_colors()
   for id, mount in pairs(storage.mounts) do
     local car = mount.car
     if not car.valid then
       -- The pictures go away with the car.
-      for _, turret in pairs(mount.turrets) do
-        if turret.valid then turret.destroy() end
-      end
+      remove_turrets(mount)
       storage.mounts[id] = nil
     else
       mount.health = car.health
@@ -767,12 +791,8 @@ script.on_event(defines.events.on_tick, function(event)
       if mount.shadow.valid then animate(mount, event.tick) end
       local target
       for _, gun in pairs(GUNS) do
-        local turret = mount.turrets[gun.key]
-        if turret and turret.valid then
-          turret.teleport(car.position)
-          reload(car, turret, gun)
-          target = target or turret.shooting_target
-        end
+        local turret = update_turret(mount, gun)
+        if turret then target = target or turret.shooting_target end
       end
       aim_visible_gun(car, target)
     end
@@ -790,13 +810,13 @@ script.on_event(defines.events.on_robot_built_entity, on_built, filters)
 script.on_event(defines.events.script_raised_built, on_built, filters)
 script.on_event(defines.events.script_raised_revive, on_built, filters)
 
--- Picking the car up returns the turrets' ammo and the gun in the weapon slot with it, but
--- not the built-in reactor.
+-- Picking the car up returns the gun in the weapon slot with it, but not the built-in
+-- reactor.
 local function on_mined(event)
   local id = event.entity.unit_number
   local mount = is_jet_car(event.entity) and storage.mounts[id]
   if not mount then return end
-  for _, gun in pairs(GUNS) do detach_turret(mount, gun, event.buffer) end
+  remove_turrets(mount)
   event.buffer.remove{name = FUSION_REACTOR, count = 1}
   local gun = fitted_gun(event.entity)
   if gun then
@@ -905,7 +925,6 @@ script.on_event(defines.events.on_gui_checked_state_changed, function(event)
       local mount = opened_mount(event.player_index)
       if not mount then return end
       mount.auto[gun.key] = event.element.state
-      update_turrets(mount)
     end
   end
 end)

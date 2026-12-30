@@ -256,7 +256,10 @@ turret.localised_name = {"entity-name.jet-car"}
 turret.icon = item.icon
 turret.icon_size = item.icon_size
 turret.hidden = true
-turret.flags = {"placeable-off-grid", "not-on-map", "not-blueprintable", "not-deconstructable"}
+turret.flags = {
+  "placeable-off-grid", "not-on-map", "not-blueprintable", "not-deconstructable",
+  "no-automated-item-insertion", "no-automated-item-removal" -- control.lua loads it
+}
 turret.selectable_in_game = false
 turret.minable = nil
 turret.fast_replaceable_group = nil

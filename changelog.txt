@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.3
+Date: 2026-12-30
+  Bugfixes:
+    - Fixed a crash when putting a gun in the weapon slot, or when placing a jet car of higher quality.
+    - A jet car without ammo no longer flashes a red warning under the car.
+    - The ammo slot shows all the ammo in the car. Two magazines used to go missing from it while automatic fire was on.
+    - Equipment that robots still have to deliver stays planned when the weapon changes.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.2
 Date: 2026-12-30
   Graphics:
