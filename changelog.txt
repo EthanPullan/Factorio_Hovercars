@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.2
+Date: 2026-12-30
+  Graphics:
+    - The jet car's remote button has its own picture, so it no longer looks like the spidertron's.
+    - Each upgrade's research shows a picture beside its effect.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.1
 Date: 2026-12-30
   Bugfixes:

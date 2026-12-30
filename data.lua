@@ -194,6 +194,18 @@ end
 
 -- Research. Each add-on works on every jet car once researched; control.lua checks for it.
 
+-- The research's effect: only a line of text, with the car and the add-on's picture.
+local function note(name, corner_icon, corner_size)
+  return {
+    type = "nothing",
+    icons = {
+      {icon = item.icon, icon_size = item.icon_size},
+      {icon = corner_icon, icon_size = corner_size, scale = 16 / corner_size, shift = {8, 8}}
+    },
+    effect_description = {"technology-effect." .. name}
+  }
+end
+
 -- `packs` are the science packs to use; the jet car's own are added where missing.
 local function add_on(name, needs, corner_name, count, packs)
   local corner = data.raw["technology"][corner_name]
@@ -211,7 +223,7 @@ local function add_on(name, needs, corner_name, count, packs)
       {icon = corner.icon, icon_size = corner.icon_size, scale = 0.25, shift = {32, 32}}
     },
     prerequisites = {"jet-car", needs},
-    effects = {{type = "nothing", effect_description = {"technology-effect." .. name}}},
+    effects = {note(name, corner.icon, corner.icon_size)},
     unit = {count = count, ingredients = ingredients, time = 60}
   }})
 end
@@ -241,6 +253,8 @@ local empty = {
 }
 turret.name = "jet-car-turret"
 turret.localised_name = {"entity-name.jet-car"}
+turret.icon = item.icon
+turret.icon_size = item.icon_size
 turret.hidden = true
 turret.flags = {"placeable-off-grid", "not-on-map", "not-blueprintable", "not-deconstructable"}
 turret.selectable_in_game = false
@@ -299,9 +313,7 @@ local remote_technology = {
     {icon = spidertron_remote.icon, icon_size = 64, scale = 1, shift = {32, 32}}
   },
   prerequisites = {"jet-car"},
-  effects = {
-    {type = "nothing", effect_description = {"technology-effect.jet-car-remote"}}
-  },
+  effects = {note("jet-car-remote", spidertron_remote.icon, 64)},
   unit = table.deepcopy(technology.unit)
 }
 remote_technology.unit.count = 500
@@ -310,6 +322,10 @@ local shortcut = table.deepcopy(data.raw["shortcut"]["give-spidertron-remote"])
 shortcut.name = "jet-car-remote"
 shortcut.localised_name = {"shortcut-name.jet-car-remote"}
 shortcut.technology_to_unlock = "jet-car-remote"
+shortcut.icon = GRAPHICS .. "shortcut-56.png"
+shortcut.icon_size = 56
+shortcut.small_icon = GRAPHICS .. "shortcut-24.png"
+shortcut.small_icon_size = 24
 
 local function mouse_button(name, control)
   return {type = "custom-input", name = name, key_sequence = "", linked_game_control = control}
