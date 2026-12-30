@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.6.0
+Date: 2026-12-30
+  Features:
+    - Set a colour for each jet car in its window. The car keeps it whoever drives.
+  Changes:
+    - While you ride in a jet car, your own player colour matches the car. It changes back when you get out.
+---------------------------------------------------------------------------------------------------
 Version: 0.5.1
 Date: 2026-12-30
   Bugfixes:

@@ -11,9 +11,15 @@
 --
 -- Remote. Clicking with it flies an empty car to the player. Cars have no autopilot,
 -- so this script steers. It flies over everything, so a straight line will do.
+--
+-- Colour. Each car keeps the colour set in its window, like a spidertron. The game
+-- paints a car in its driver's colour while they are in it, so the script lends the
+-- driver the car's colour for the ride and gives them their own back afterwards.
 
 local TECHNOLOGY = "jet-car-autonomous-targeting"
-local PANEL = "jet-car-targeting"
+local PANEL = "jet-car-panel"
+local SWATCH = PANEL .. "-swatch"
+local CHANNELS = {{name = "red", key = "r"}, {name = "green", key = "g"}, {name = "blue", key = "b"}}
 local MAGAZINES = 2 -- kept in each turret; the rest stays in the car's ammo slot
 -- In the order of the car's ammo slots. `round` is what the turret fires in place of
 -- `item` (see data.lua). `auto` is the checkbox's starting state.
@@ -35,6 +41,8 @@ local LANDING_CHECK_TICKS = 15
 local STOPPED = 0.001 -- tiles per tick
 local SPEED_PER_LEVEL = 0.1 -- extra top speed for each quality level
 
+local DEFAULT_COLOR = {r = 1, g = 0.55, b = 0.1, a = 0.5}
+
 local REMOTE = "jet-car-remote"
 local CALL_SPEED = 0.6 -- tiles per tick, about 130 km/h
 local CALL_ACCELERATION = 0.01
@@ -44,13 +52,14 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 
 -- storage.mounts: unit number -> what the script attached to a car:
 --   car, shadow (render object), height (0 landed, 1 flying), landing (boolean),
---   auto (gun key -> checkbox state), turrets (gun key -> turret entity), and
---   caller (player index) while the car is flying to a player.
+--   color, auto (gun key -> checkbox state), turrets (gun key -> turret entity),
+--   and caller (player index) while the car is flying to a player.
+-- storage.lent_colors: player index -> {car, lent, own} while a player is in a car.
 -- storage.last_cars: player index -> the car that player last got in or out of.
 
 -- Covers both cars and their bigger-trunk versions (see data.lua).
 local function is_jet_car(entity)
-  return entity and entity.type == "car" and entity.name:find("^jet%-car") ~= nil
+  return entity and entity.valid and entity.type == "car" and entity.name:find("^jet%-car") ~= nil
 end
 
 local function is_researched(force)
@@ -222,6 +231,47 @@ local function fit_trunk(car)
   return bigger
 end
 
+-- Colour
+
+local function same_color(a, b)
+  return math.abs(a.r - b.r) < 0.01 and math.abs(a.g - b.g) < 0.01 and math.abs(a.b - b.b) < 0.01
+end
+
+local function lend_color(player)
+  local car = player.physical_vehicle
+  local mount = is_jet_car(car) and storage.mounts[car.unit_number]
+  if not mount then return end
+  local loan = storage.lent_colors[player.index]
+  storage.lent_colors[player.index] = {
+    car = car, lent = mount.color, own = loan and loan.own or player.color
+  }
+  player.color = mount.color
+end
+
+-- Ends the loans of players who are no longer in the car, however they left it.
+local function collect_colors()
+  for index, loan in pairs(storage.lent_colors) do
+    local player = game.get_player(index)
+    if not player or not loan.car.valid or player.physical_vehicle ~= loan.car then
+      storage.lent_colors[index] = nil
+      -- If they changed their colour during the ride, that is their colour now.
+      if player and same_color(player.color, loan.lent) then player.color = loan.own end
+      local mount = loan.car.valid and storage.mounts[loan.car.unit_number]
+      if mount then loan.car.color = mount.color end
+      if player then lend_color(player) end -- they may have moved to another car
+    end
+  end
+end
+
+local function set_color(mount, color)
+  mount.color = color
+  mount.car.color = color
+  for _, occupant in pairs{mount.car.get_driver() or false, mount.car.get_passenger() or false} do
+    local player = occupant and (occupant.object_name == "LuaPlayer" and occupant or occupant.player)
+    if player then lend_color(player) end
+  end
+end
+
 -- Remote
 
 local function is_empty(car)
@@ -302,6 +352,12 @@ end)
 
 script.on_event(defines.events.on_player_driving_changed_state, function(event)
   if is_jet_car(event.entity) then storage.last_cars[event.player_index] = event.entity end
+  collect_colors()
+  lend_color(game.get_player(event.player_index))
+end)
+
+script.on_event(defines.events.on_player_joined_game, function(event)
+  lend_color(game.get_player(event.player_index))
 end)
 
 -- Tracking cars
@@ -314,6 +370,9 @@ local function set_up(car)
     for _, gun in pairs(GUNS) do mount.auto[gun.key] = gun.auto end
   end
   mount.turrets = mount.turrets or {}
+  -- The game stores a car's colour in its item, so a car placed again keeps it.
+  mount.color = mount.color or car.color or (car.last_user and car.last_user.color) or DEFAULT_COLOR
+  car.color = mount.color
   set_speed(car)
   attach_shadow(mount)
   update_turrets(mount)
@@ -322,6 +381,7 @@ end
 local function set_up_all()
   storage.mounts = storage.mounts or {}
   storage.last_cars = storage.last_cars or {}
+  storage.lent_colors = storage.lent_colors or {}
   for _, surface in pairs(game.surfaces) do
     for _, car in pairs(surface.find_entities_filtered{type = "car"}) do
       if is_jet_car(car) then set_up(car) end
@@ -337,6 +397,7 @@ script.on_event(defines.events.on_research_finished, function(event)
 end)
 
 script.on_event(defines.events.on_tick, function(event)
+  collect_colors()
   for id, mount in pairs(storage.mounts) do
     local car = mount.car
     if not car.valid then
@@ -384,7 +445,18 @@ end
 script.on_event(defines.events.on_player_mined_entity, on_mined, filters)
 script.on_event(defines.events.on_robot_mined_entity, on_mined, filters)
 
--- The checkboxes, in a panel beside the car's own window
+-- The panel beside the car's own window: colour sliders, and a checkbox for each gun
+
+-- Car colours are half transparent; the preview bar should not be.
+local function solid(color)
+  return {r = color.r, g = color.g, b = color.b}
+end
+
+local function opened_mount(player_index)
+  local car = game.get_player(player_index).opened
+  if not car or car.object_name ~= "LuaEntity" or not is_jet_car(car) then return end
+  return storage.mounts[car.unit_number]
+end
 
 script.on_event(defines.events.on_gui_opened, function(event)
   local car = event.entity
@@ -392,18 +464,36 @@ script.on_event(defines.events.on_gui_opened, function(event)
   local relative = game.get_player(event.player_index).gui.relative
   if relative[PANEL] then relative[PANEL].destroy() end
   local mount = storage.mounts[car.unit_number]
-  if not mount or not is_researched(car.force) then return end
+  if not mount then return end
   local panel = relative.add{
     type = "frame",
     name = PANEL,
     direction = "vertical",
-    caption = {"jet-car-gui.title"},
+    caption = {"entity-name.jet-car"},
     anchor = {
       gui = defines.relative_gui_type.car_gui,
       position = defines.relative_gui_position.right,
       name = car.name
     }
   }
+
+  panel.add{type = "label", caption = {"jet-car-gui.color"}, style = "caption_label"}
+  local swatch = panel.add{type = "progressbar", name = SWATCH, value = 1}
+  swatch.style.color = solid(mount.color)
+  for _, channel in pairs(CHANNELS) do
+    panel.add{type = "label", caption = {"jet-car-gui." .. channel.name}}
+    panel.add{
+      type = "slider",
+      name = PANEL .. "-" .. channel.name,
+      minimum_value = 0,
+      maximum_value = 255,
+      value_step = 1,
+      value = math.floor(mount.color[channel.key] * 255 + 0.5)
+    }
+  end
+
+  if not is_researched(car.force) then return end
+  panel.add{type = "label", caption = {"jet-car-gui.auto-fire"}, style = "caption_label"}
   for slot, gun in pairs(GUNS) do
     if has_gun(car, slot) then
       panel.add{
@@ -417,12 +507,23 @@ script.on_event(defines.events.on_gui_opened, function(event)
   end
 end)
 
+script.on_event(defines.events.on_gui_value_changed, function(event)
+  for _, channel in pairs(CHANNELS) do
+    if event.element.name == PANEL .. "-" .. channel.name then
+      local mount = opened_mount(event.player_index)
+      if not mount then return end
+      local color = {r = mount.color.r, g = mount.color.g, b = mount.color.b, a = mount.color.a}
+      color[channel.key] = event.element.slider_value / 255
+      set_color(mount, color)
+      event.element.parent[SWATCH].style.color = solid(color)
+    end
+  end
+end)
+
 script.on_event(defines.events.on_gui_checked_state_changed, function(event)
   for _, gun in pairs(GUNS) do
     if event.element.name == PANEL .. "-" .. gun.key then
-      local car = game.get_player(event.player_index).opened
-      if not car or car.object_name ~= "LuaEntity" or not is_jet_car(car) then return end
-      local mount = storage.mounts[car.unit_number]
+      local mount = opened_mount(event.player_index)
       if not mount then return end
       mount.auto[gun.key] = event.element.state
       update_turrets(mount)
