@@ -114,8 +114,8 @@ table.insert(data.raw["technology"]["railgun"].effects, {type = "unlock-recipe",
 
 data:extend({grid, car, item, recipe, technology, railgun_car, railgun_item, railgun_recipe})
 
--- Autonomous targeting: a base game gun turret, invisible and untouchable, that
--- control.lua keeps on top of the car. It fires the car's machine gun rounds.
+-- Autonomous targeting: base game gun turrets, invisible and untouchable, that
+-- control.lua keeps on top of the car, one for each of its guns.
 
 local turret = table.deepcopy(data.raw["ammo-turret"]["gun-turret"])
 local empty = {
@@ -151,6 +151,21 @@ turret.attacking_animation = nil
 turret.folding_animation = nil
 turret.attack_parameters = table.deepcopy(data.raw["gun"]["vehicle-machine-gun"].attack_parameters)
 
+local railgun_turret = table.deepcopy(turret)
+railgun_turret.name = "hover-car-railgun-turret"
+railgun_turret.localised_name = {"entity-name.hover-car-railgun"}
+railgun_turret.attack_parameters = table.deepcopy(data.raw["gun"]["railgun"].attack_parameters)
+railgun_turret.attack_parameters.health_penalty = -10 -- like the railgun turret, prefer healthy targets
+
+-- A railgun shot damages everything in its line, which for a turret sitting on the
+-- car would include the car. Automatic shots use this round, which only hits enemies.
+-- control.lua trades normal railgun ammo for it as it loads the turret.
+local railgun_round = table.deepcopy(data.raw["ammo"]["railgun-ammo"])
+railgun_round.name = "hover-car-railgun-round"
+railgun_round.localised_name = {"item-name.railgun-ammo"}
+railgun_round.hidden = true
+railgun_round.ammo_type.action.force = "enemy"
+
 local spidertron_technology = data.raw["technology"]["spidertron"]
 local targeting = {
   type = "technology",
@@ -171,7 +186,7 @@ for _, pack in pairs(technology.unit.ingredients) do
   if not has_pack[pack[1]] then table.insert(targeting.unit.ingredients, table.deepcopy(pack)) end
 end
 
-data:extend({turret, targeting})
+data:extend({turret, railgun_turret, railgun_round, targeting})
 
 -- Bigger trunks for higher qualities. The game does not scale a car's inventory, so
 -- each quality gets its own hidden car, which control.lua swaps in when one is placed.

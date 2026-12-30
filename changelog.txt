@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.4.0
+Date: 2026-12-30
+  Features:
+    - Autonomous targeting can now also fire the railgun, with one checkbox per gun. The machine gun starts on and the railgun starts off.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.0
 Date: 2026-12-30
   Features:
