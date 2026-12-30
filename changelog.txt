@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.2.0
+Date: 2026-12-30
+  Features:
+    - Added the railgun hover car, built from a hover car and a railgun and unlocked by railgun research.
+  Balancing:
+    - Hover car research now costs 1000 of each science pack instead of 5000.
+    - Hover car has 25% more drag and 40% stronger brakes.
+---------------------------------------------------------------------------------------------------
 Version: 0.1.0
 Date: 2026-12-30
   Features:
