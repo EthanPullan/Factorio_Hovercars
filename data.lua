@@ -1,4 +1,4 @@
--- The hover car is a copy of the base car with mech armor's flight rules.
+-- The jet car is a copy of the base car with mech armor's flight rules.
 -- Copying keeps the base car's graphics, sounds and stats until it has its own.
 
 local collision_masks = data.raw["utility-constants"]["default"].default_collision_masks
@@ -6,16 +6,17 @@ local character = data.raw["character"]["character"]
 
 local grid = {
   type = "equipment-grid",
-  name = "hover-car-equipment-grid",
+  name = "jet-car-equipment-grid",
   width = 6,
   height = 6,
   equipment_categories = {"armor"}
 }
 
 local car = table.deepcopy(data.raw["car"]["car"])
-car.name = "hover-car"
-car.minable.result = "hover-car"
+car.name = "jet-car"
+car.minable.result = "jet-car"
 car.equipment_grid = grid.name
+car.max_health = 1000 -- the game adds 30% per quality level
 -- Same mask a character has while flying in mech armor: collides with nothing.
 car.collision_mask = table.deepcopy(character.flying_collision_mask or collision_masks["character/flying"])
 car.terrain_friction_modifier = 0 -- ground type does not change speed
@@ -28,7 +29,7 @@ car.render_layer = "air-object" -- draw above the buildings it flies over
 -- Landing: the game cannot change a car's picture by state, so the shadow is taken
 -- off the car and drawn by control.lua, which slides it away in flight and back
 -- under the car on landing. Directions become frames, so the script can pick one.
-local shadow = {type = "animation", name = "hover-car-shadow", layers = {}}
+local shadow = {type = "animation", name = "jet-car-shadow", layers = {}}
 
 local function without_shadows(animation)
   local layers = {}
@@ -61,36 +62,39 @@ without_shadows(car.turret_animation)
 data:extend({shadow})
 
 local item = table.deepcopy(data.raw["item-with-entity-data"]["car"])
-item.name = "hover-car"
-item.place_result = "hover-car"
-item.order = "b[personal-transport]-c[hover-car]"
+item.name = "jet-car"
+item.place_result = "jet-car"
+item.order = "b[personal-transport]-c[jet-car]"
 item.weight = 1 * tons -- same as mech armor: one per rocket
 
 local recipe = table.deepcopy(data.raw["recipe"]["mech-armor"])
-recipe.name = "hover-car"
-recipe.results = {{type = "item", name = "hover-car", amount = 1}}
+recipe.name = "jet-car"
+recipe.results = {{type = "item", name = "jet-car", amount = 1}}
 table.insert(recipe.ingredients, {type = "item", name = "car", amount = 1})
 
 local technology = table.deepcopy(data.raw["technology"]["mech-armor"]) -- keeps its science packs
-technology.name = "hover-car"
+technology.name = "jet-car"
 technology.icon = data.raw["technology"]["automobilism"].icon
 technology.icon_size = data.raw["technology"]["automobilism"].icon_size
 technology.prerequisites = {"mech-armor", "automobilism"}
-technology.effects = {{type = "unlock-recipe", recipe = "hover-car"}}
+technology.effects = {
+  {type = "unlock-recipe", recipe = "jet-car"},
+  {type = "unlock-recipe", recipe = "jet-car-remote"}
+}
 technology.unit.count = 1000
 
--- Railgun version: the same car with a second gun, built from a hover car and a railgun.
+-- Railgun version: the same car with a second gun, built from a jet car and a railgun.
 -- A car's guns are fixed in its prototype, so the upgrade has to be a separate car.
 
 local railgun_car = table.deepcopy(car)
-railgun_car.name = "hover-car-railgun"
-railgun_car.minable.result = "hover-car-railgun"
+railgun_car.name = "jet-car-railgun"
+railgun_car.minable.result = "jet-car-railgun"
 table.insert(railgun_car.guns, "railgun")
 
 local railgun_item = table.deepcopy(item)
-railgun_item.name = "hover-car-railgun"
-railgun_item.place_result = "hover-car-railgun"
-railgun_item.order = "b[personal-transport]-d[hover-car-railgun]"
+railgun_item.name = "jet-car-railgun"
+railgun_item.place_result = "jet-car-railgun"
+railgun_item.order = "b[personal-transport]-d[jet-car-railgun]"
 railgun_item.icons = {
   {icon = item.icon},
   {icon = data.raw["gun"]["railgun"].icon, scale = 0.25, shift = {8, 8}}
@@ -101,18 +105,39 @@ railgun_car.icon = nil
 
 local railgun_recipe = {
   type = "recipe",
-  name = "hover-car-railgun",
+  name = "jet-car-railgun",
   enabled = false,
   energy_required = 10,
   ingredients = {
-    {type = "item", name = "hover-car", amount = 1},
+    {type = "item", name = "jet-car", amount = 1},
     {type = "item", name = "railgun", amount = 1}
   },
-  results = {{type = "item", name = "hover-car-railgun", amount = 1}}
+  results = {{type = "item", name = "jet-car-railgun", amount = 1}}
 }
-table.insert(data.raw["technology"]["railgun"].effects, {type = "unlock-recipe", recipe = "hover-car-railgun"})
 
-data:extend({grid, car, item, recipe, technology, railgun_car, railgun_item, railgun_recipe})
+-- A technology picture made of the car's with a smaller one in its corner.
+local function car_icons(technology_name)
+  local corner = data.raw["technology"][technology_name]
+  return {
+    {icon = technology.icon, icon_size = technology.icon_size},
+    {icon = corner.icon, icon_size = corner.icon_size, scale = 0.25, shift = {32, 32}}
+  }
+end
+
+local railgun_technology = {
+  type = "technology",
+  name = "jet-car-railgun",
+  icons = car_icons("railgun"),
+  prerequisites = {"jet-car", "railgun"},
+  effects = {{type = "unlock-recipe", recipe = "jet-car-railgun"}},
+  unit = table.deepcopy(data.raw["technology"]["railgun"].unit)
+}
+railgun_technology.unit.count = 1000
+
+data:extend({
+  grid, car, item, recipe, technology,
+  railgun_car, railgun_item, railgun_recipe, railgun_technology
+})
 
 -- Autonomous targeting: base game gun turrets, invisible and untouchable, that
 -- control.lua keeps on top of the car, one for each of its guns.
@@ -124,8 +149,8 @@ local empty = {
   height = 1,
   direction_count = 1
 }
-turret.name = "hover-car-turret"
-turret.localised_name = {"entity-name.hover-car"}
+turret.name = "jet-car-turret"
+turret.localised_name = {"entity-name.jet-car"}
 turret.hidden = true
 turret.flags = {"placeable-off-grid", "not-on-map", "not-blueprintable", "not-deconstructable"}
 turret.selectable_in_game = false
@@ -152,8 +177,8 @@ turret.folding_animation = nil
 turret.attack_parameters = table.deepcopy(data.raw["gun"]["vehicle-machine-gun"].attack_parameters)
 
 local railgun_turret = table.deepcopy(turret)
-railgun_turret.name = "hover-car-railgun-turret"
-railgun_turret.localised_name = {"entity-name.hover-car-railgun"}
+railgun_turret.name = "jet-car-railgun-turret"
+railgun_turret.localised_name = {"entity-name.jet-car-railgun"}
 railgun_turret.attack_parameters = table.deepcopy(data.raw["gun"]["railgun"].attack_parameters)
 railgun_turret.attack_parameters.health_penalty = -10 -- like the railgun turret, prefer healthy targets
 
@@ -161,7 +186,7 @@ railgun_turret.attack_parameters.health_penalty = -10 -- like the railgun turret
 -- car would include the car. Automatic shots use this round, which only hits enemies.
 -- control.lua trades normal railgun ammo for it as it loads the turret.
 local railgun_round = table.deepcopy(data.raw["ammo"]["railgun-ammo"])
-railgun_round.name = "hover-car-railgun-round"
+railgun_round.name = "jet-car-railgun-round"
 railgun_round.localised_name = {"item-name.railgun-ammo"}
 railgun_round.hidden = true
 railgun_round.ammo_type.action.force = "enemy"
@@ -169,17 +194,16 @@ railgun_round.ammo_type.action.force = "enemy"
 local spidertron_technology = data.raw["technology"]["spidertron"]
 local targeting = {
   type = "technology",
-  name = "hover-car-autonomous-targeting",
-  icon = spidertron_technology.icon,
-  icon_size = spidertron_technology.icon_size,
-  prerequisites = {"hover-car", "spidertron"},
+  name = "jet-car-autonomous-targeting",
+  icons = car_icons("gun-turret"),
+  prerequisites = {"jet-car", "spidertron"},
   effects = {
-    {type = "nothing", effect_description = {"technology-effect.hover-car-autonomous-targeting"}}
+    {type = "nothing", effect_description = {"technology-effect.jet-car-autonomous-targeting"}}
   },
   unit = table.deepcopy(spidertron_technology.unit)
 }
 targeting.unit.count = 2000
--- Spidertron's science packs, plus any the hover car needs on top.
+-- Spidertron's science packs, plus any the jet car needs on top.
 local has_pack = {}
 for _, pack in pairs(targeting.unit.ingredients) do has_pack[pack[1]] = true end
 for _, pack in pairs(technology.unit.ingredients) do
@@ -206,3 +230,38 @@ for _, base in pairs({car, railgun_car}) do
     end
   end
 end
+
+-- The remote calls a car to the player. Clicking with it anywhere raises an event
+-- that control.lua answers; it selects nothing itself.
+local spidertron_remote = data.raw["spidertron-remote"]["spidertron-remote"]
+local click = {border_color = {71, 255, 73}, mode = {"nothing"}, cursor_box_type = "entity"}
+
+data:extend({
+  {
+    type = "selection-tool",
+    name = "jet-car-remote",
+    icons = {
+      {icon = spidertron_remote.icon},
+      {icon = item.icon, scale = 0.25, shift = {8, 8}}
+    },
+    flags = {"not-stackable"},
+    subgroup = item.subgroup,
+    order = "b[personal-transport]-e[jet-car-remote]",
+    inventory_move_sound = spidertron_remote.inventory_move_sound,
+    pick_sound = spidertron_remote.pick_sound,
+    drop_sound = spidertron_remote.drop_sound,
+    stack_size = 1,
+    select = click,
+    alt_select = click
+  },
+  {
+    type = "recipe",
+    name = "jet-car-remote",
+    enabled = false,
+    ingredients = {
+      {type = "item", name = "radar", amount = 1},
+      {type = "item", name = "processing-unit", amount = 5}
+    },
+    results = {{type = "item", name = "jet-car-remote", amount = 1}}
+  }
+})

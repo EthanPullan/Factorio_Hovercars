@@ -1,0 +1,34 @@
+{
+  "entity":
+  [
+    ["hover-car", "jet-car"],
+    ["hover-car-uncommon", "jet-car-uncommon"],
+    ["hover-car-rare", "jet-car-rare"],
+    ["hover-car-epic", "jet-car-epic"],
+    ["hover-car-legendary", "jet-car-legendary"],
+    ["hover-car-railgun", "jet-car-railgun"],
+    ["hover-car-railgun-uncommon", "jet-car-railgun-uncommon"],
+    ["hover-car-railgun-rare", "jet-car-railgun-rare"],
+    ["hover-car-railgun-epic", "jet-car-railgun-epic"],
+    ["hover-car-railgun-legendary", "jet-car-railgun-legendary"]
+  ],
+  "item":
+  [
+    ["hover-car", "jet-car"],
+    ["hover-car-railgun", "jet-car-railgun"]
+  ],
+  "recipe":
+  [
+    ["hover-car", "jet-car"],
+    ["hover-car-railgun", "jet-car-railgun"]
+  ],
+  "technology":
+  [
+    ["hover-car", "jet-car"],
+    ["hover-car-autonomous-targeting", "jet-car-autonomous-targeting"]
+  ],
+  "equipment-grid":
+  [
+    ["hover-car-equipment-grid", "jet-car-equipment-grid"]
+  ]
+}

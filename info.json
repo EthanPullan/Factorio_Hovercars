@@ -1,9 +1,9 @@
 {
-  "name": "factorio-hovercars",
-  "version": "0.4.0",
-  "title": "Factorio Hovercars",
+  "name": "jet-car",
+  "version": "0.5.0",
+  "title": "Jet Car",
   "author": "EthanPullan",
   "factorio_version": "2.1",
   "dependencies": ["base >= 2.1", "space-age >= 2.1"],
-  "description": "Adds a hover car, unlocked after mech armor, that flies over water, cliffs and buildings."
+  "description": "Adds a jet car, unlocked after mech armor, that flies over water, cliffs and buildings."
 }

@@ -1,4 +1,15 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.5.0
+Date: 2026-12-30
+  Features:
+    - Renamed the hover car to jet car, and the mod to Jet Car. Existing cars, items and research carry over.
+    - Added the jet car remote, which calls an empty jet car to you.
+  Balancing:
+    - Jet cars have 1000 health instead of 450, before quality.
+    - The railgun jet car now has its own research.
+  Graphics:
+    - Autonomous targeting research has its own picture.
+---------------------------------------------------------------------------------------------------
 Version: 0.4.0
 Date: 2026-12-30
   Features:
