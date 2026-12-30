@@ -23,3 +23,7 @@ Needs `pip install bpy pillow numpy` and a copy of the game's
 That is about 1,400 small renders, roughly 12 minutes on 4 cores when run in parallel.
 Direction 0 is north, going clockwise. `graphics/jet-car-sheets.json` has every
 sheet's frame size, columns and shift.
+
+## Pictures for the mod page
+`python publish.py` puts the finished sheets together into `thumbnail.png`, the shortcut
+icons and the README's pictures in `docs/images/`. It needs `CAR_DIR`, but not Blender.

@@ -1,0 +1,36 @@
+# Mod portal page
+
+Text to paste when publishing on https://mods.factorio.com.
+
+- **Name:** `jet-car` (from the zip, cannot change later)
+- **Title:** Jet Car
+- **Category:** Content
+- **Tags:** Transportation, Combat
+- **License:** MIT for the code. The description below says that the graphics are not covered.
+- **Source:** https://github.com/EthanPullan/Factorio_Hovercars
+
+## Summary
+
+A flying car for the late game, unlocked after mech armor. Crosses water, cliffs and buildings, lands when you stop, and takes a railgun or tesla gun.
+
+## Description
+
+A car with a jet on the back and mech armor's flight. Needs Space Age.
+
+- **Flies** over water, lava, cliffs, trees and buildings, and lands when you stop over clear ground.
+- **80 slots, a 6x6 equipment grid and 1000 health.** Higher quality adds speed, inventory, health and equipment space.
+- **Its own colour** for each car, set in the car's window.
+- **A weapon slot** for a railgun or tesla gun, next to the machine gun.
+
+**Upgrades to research**
+
+- **Remote control:** send jet cars with the spidertron remote.
+- **Railgun** and **tesla gun:** fit one in the weapon slot.
+- **Autonomous targeting:** the guns fire on their own, with a checkbox for each.
+- **Storm charging:** Fulgora's storms can charge the car's batteries.
+- **Tungsten plating:** stops 60% of physical damage.
+- **Fusion drive:** no more fuel, and as fast as the best fuel.
+
+The jet car is unlocked after mech armor and automobilism. Its recipe is mech armor's ingredients plus a car.
+
+The code is under the MIT license. The graphics are derived from Factorio's own art and belong to Wube Software.

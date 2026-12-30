@@ -1,22 +1,60 @@
-# Factorio_Hovercars
-Factorio Mod that adds post mech armour jet cars.
+# Jet Car
 
+A flying car for the late game of Factorio, unlocked after mech armor.
 Needs Factorio 2.1 and Space Age.
 
+![Three jet cars: one landed and two flying](docs/images/banner.png)
+
+*Put together from the mod's own sprites, not an in-game screenshot.*
+
+## What it does
+
+<img align="right" width="260" src="docs/images/landing.gif" alt="The wheels fold flat for flight and come down for landing">
+
+- **Flies like mech armor:** over water, lava, cliffs, trees and buildings.
+- **Lands when it stops:** the wheels fold flat in flight and come down over clear ground.
+- **Carries a lot:** 80 slots, a 6x6 equipment grid and 1000 health.
+- **Gets better with quality:** more speed, inventory, health and equipment space.
+- **Has its own colour:** set it in the car's window. It stays, whoever drives.
+- **Takes a second gun:** fit a railgun or tesla gun next to the machine gun.
+
+The recipe is mech armor's ingredients plus a car.
+
+## Research
+
+| Research | What it adds | Also needs | Units |
+|---|---|---|---:|
+| **Jet car** | The car itself | Mech armor, automobilism | 1000 |
+| **Remote control** | The spidertron remote sends jet cars too | | 500 |
+| **Railgun** | A railgun fits in the weapon slot | Railgun | 1000 |
+| **Tesla gun** | A tesla gun fits in the weapon slot | Tesla weapons | 1000 |
+| **Autonomous targeting** | The guns fire on their own, with a checkbox for each | Spidertron | 2000 |
+| **Storm charging** | Fulgora's storms can charge the batteries in the grid | Lightning collector | 500 |
+| **Tungsten plating** | Stops 60% of physical damage | Metallurgic science pack | 1000 |
+| **Fusion drive** | No fuel needed, and as fast as the best fuel | Portable fusion reactor | 2000 |
+
+Every upgrade needs the jet car first, and applies to all your jet cars once researched.
+
 ## Try it from this repo
-Link or copy this folder into your Factorio mods folder as `jet-car`,
-then restart the game. The mods folder is:
+
+Link or copy this folder into your Factorio mods folder as `jet-car`, then restart the game.
 
 - Windows: `%appdata%\Factorio\mods`
 - macOS: `~/Library/Application Support/factorio/mods`
 - Linux: `~/.factorio/mods`
 
-In a test save, these console commands (they disable achievements for that save)
-give you a fuelled start:
+In a test save, these console commands give you a fuelled start. They disable
+achievements for that save.
 
     /c game.player.insert{name="jet-car"}
     /c game.player.insert{name="rocket-fuel", count=10}
 
-## Making a release zip
-Leave out `art/`. It holds the scripts that made the pictures in `graphics/`, not
-anything the game loads.
+## Make a release
+
+`python make_zip.py` builds `jet-car_<version>.zip` for the mod portal, with the version
+from `info.json`. It leaves out `art/`, the scripts that made the pictures, and `docs/`.
+
+## License
+
+The code is under the [MIT license](LICENSE). The pictures are derived from Factorio's own
+art and belong to Wube Software, so [different terms](LICENSE-graphics.md) apply to them.
