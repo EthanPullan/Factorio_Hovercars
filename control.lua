@@ -212,6 +212,15 @@ local function can_land(car)
   }
 end
 
+-- The picture the game shows for a car heading this way. The camera looks down at 45
+-- degrees, which squashes the pictures from north to south, so the game picks one
+-- turned less than the car: number 6 of 64, not 8, for a car heading northeast.
+local function picture_direction(orientation)
+  local angle = orientation * 2 * math.pi
+  local turned = math.atan2(math.sin(angle) * math.sqrt(0.5), math.cos(angle)) / (2 * math.pi)
+  return math.floor(turned * DIRECTIONS + 0.5) % DIRECTIONS
+end
+
 local function animate(mount, tick)
   local car, shadow = mount.car, mount.shadow
   if math.abs(car.speed) > STOPPED then
@@ -231,7 +240,7 @@ local function animate(mount, tick)
     shadow.target = shadow_target(car, mount.height)
   end
 
-  local direction = math.floor(car.orientation * DIRECTIONS + 0.5) % DIRECTIONS
+  local direction = picture_direction(car.orientation)
   local step = math.floor((1 - mount.height) * (GEAR_STEPS - 1) + 0.5)
   if mount.frames.shadow ~= direction then
     mount.frames.shadow = direction

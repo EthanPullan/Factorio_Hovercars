@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.7.2
+Date: 2026-12-30
+  Bugfixes:
+    - The jet's flame, the wheels and the shadow line up with the car when it travels diagonally.
+---------------------------------------------------------------------------------------------------
 Version: 0.7.1
 Date: 2026-12-30
   Bugfixes:
