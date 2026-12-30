@@ -16,3 +16,7 @@ give you a fuelled start:
 
     /c game.player.insert{name="jet-car"}
     /c game.player.insert{name="rocket-fuel", count=10}
+
+## Making a release zip
+Leave out `art/`. It holds the scripts that made the pictures in `graphics/`, not
+anything the game loads.

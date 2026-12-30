@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.7.0
+Date: 2026-12-30
+  Features:
+    - The spidertron remote now controls jet cars, after its own research (500 units). Drag over cars to select them, send them to a spot, and queue more spots with the same controls as for spidertrons. This replaces the jet car remote.
+  Graphics:
+    - The jet car has its own look, with a jet, and wheels that fold flat in flight and come down on landing. The hull and wheels take the car's colour.
+    - New icon and research picture.
+---------------------------------------------------------------------------------------------------
 Version: 0.6.0
 Date: 2026-12-30
   Features:

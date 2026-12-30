@@ -6,11 +6,13 @@
 -- Quality. The game only scales a car's health and equipment grid, so this script
 -- adds speed, and swaps in a version of the car with a bigger trunk.
 --
--- Landing. A car that stops over clear ground lands, and takes off when it moves.
--- Only its shadow moves: apart from the car in flight, under it when landed.
+-- Landing. A car that stops over clear ground lands, and takes off when it moves. The
+-- hull never changes; the script draws the parts that do: the shadow slides under the
+-- car, the wheels come down and the jet's glow goes out.
 --
--- Remote. Clicking with it flies an empty car to the player. Cars have no autopilot,
--- so this script steers. It flies over everything, so a straight line will do.
+-- Remote. The spidertron remote also selects and sends jet cars. The game only does
+-- that for spidertrons, so this script follows the remote's mouse buttons and steers
+-- the cars. They fly over everything, so a straight line will do.
 --
 -- Colour. Each car keeps the colour set in its window, like a spidertron. The game
 -- paints a car in its driver's colour while they are in it, so the script lends the
@@ -36,26 +38,37 @@ local GUNS = {
 
 local FLIGHT_TICKS = 30 -- time to land or take off
 local SHADOW_IN_FLIGHT = {x = 0.6, y = 0.9} -- tiles away from the landed shadow
-local SHADOW_DIRECTIONS = 64
+local DIRECTIONS = 64 -- pictures of the car, clockwise from north
+local GEAR_STEPS = 8 -- pictures per direction, from folded to wheels down
+local GLOW_FRAMES = 4
+local GLOW_TICKS = 3 -- each glow picture stays this long
+-- Just above "air-object", the car's own layer, so the wheels cover the hull.
+local PARTS_LAYER = "air-entity-info-icon"
 local LANDING_CHECK_TICKS = 15
 local STOPPED = 0.001 -- tiles per tick
 local SPEED_PER_LEVEL = 0.1 -- extra top speed for each quality level
 
 local DEFAULT_COLOR = {r = 1, g = 0.55, b = 0.1, a = 0.5}
 
-local REMOTE = "jet-car-remote"
+local REMOTE = "spidertron-remote"
+local REMOTE_TECHNOLOGY = "jet-car-remote"
+local SELECTION_COLOR = {r = 0.28, g = 1, b = 0.29} -- the remote's own green
 local CALL_SPEED = 0.6 -- tiles per tick, about 130 km/h
 local CALL_ACCELERATION = 0.01
 local CALL_TURN = 0.02 -- full turns per tick
-local CALL_STOP_DISTANCE = 4 -- tiles from the player
+local CALL_STOP_DISTANCE = 0.3 -- tiles from the spot
+local CALL_PASS_DISTANCE = 3 -- the same for a spot with another one after it
+local CALL_SPACING = 3 -- tiles between cars sent to the same spot
 local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 
 -- storage.mounts: unit number -> what the script attached to a car:
---   car, shadow (render object), height (0 landed, 1 flying), landing (boolean),
---   color, auto (gun key -> checkbox state), turrets (gun key -> turret entity),
---   and caller (player index) while the car is flying to a player.
+--   car, height (0 landed, 1 flying), landing (boolean), color,
+--   shadow, gear, gear_mask, glow (render objects),
+--   auto (gun key -> checkbox state), turrets (gun key -> turret entity),
+--   and route (list of positions) while the remote is flying the car.
 -- storage.lent_colors: player index -> {car, lent, own} while a player is in a car.
--- storage.last_cars: player index -> the car that player last got in or out of.
+-- storage.selections: player index -> unit number -> circle drawn around a car that
+--   player selected with the remote.
 
 -- Covers both cars and their bigger-trunk versions (see data.lua).
 local function is_jet_car(entity)
@@ -149,17 +162,38 @@ local function shadow_target(car, height)
   return {entity = car, offset = {SHADOW_IN_FLIGHT.x * height, SHADOW_IN_FLIGHT.y * height}}
 end
 
-local function attach_shadow(mount)
-  if mount.shadow and mount.shadow.valid then return end
-  mount.height = 1
-  mount.landing = false
-  mount.direction = nil
-  mount.shadow = rendering.draw_animation{
-    animation = "jet-car-shadow",
-    animation_speed = 0,
-    target = shadow_target(mount.car, mount.height),
-    surface = mount.car.surface
-  }
+local function attach_pictures(mount)
+  if not (mount.shadow and mount.shadow.valid) then
+    mount.height = 1
+    mount.landing = false
+    mount.shadow = rendering.draw_animation{
+      animation = "jet-car-shadow",
+      animation_speed = 0,
+      target = shadow_target(mount.car, mount.height),
+      surface = mount.car.surface
+    }
+  end
+  for part, animation in pairs{gear = "jet-car-gear", gear_mask = "jet-car-gear-mask", glow = "jet-car-glow"} do
+    if not (mount[part] and mount[part].valid) then
+      mount[part] = rendering.draw_animation{
+        animation = animation,
+        animation_speed = 0,
+        render_layer = PARTS_LAYER,
+        target = mount.car,
+        surface = mount.car.surface
+      }
+    end
+  end
+  mount.gear_mask.color = mount.color
+  -- What the parts show now, so that they are only changed when needed.
+  mount.frames = {}
+  mount.flying = nil
+end
+
+local function show_frame(mount, part, frame)
+  if mount.frames[part] == frame then return end
+  mount.frames[part] = frame
+  mount[part].animation_offset = frame
 end
 
 -- True over ground a normal car could stand on: no water, cliffs or buildings.
@@ -172,7 +206,7 @@ local function can_land(car)
   }
 end
 
-local function move_shadow(mount, tick)
+local function animate(mount, tick)
   local car, shadow = mount.car, mount.shadow
   if math.abs(car.speed) > STOPPED then
     mount.landing = false
@@ -191,10 +225,19 @@ local function move_shadow(mount, tick)
     shadow.target = shadow_target(car, mount.height)
   end
 
-  local direction = math.floor(car.orientation * SHADOW_DIRECTIONS + 0.5) % SHADOW_DIRECTIONS
-  if mount.direction ~= direction then
-    mount.direction = direction
-    shadow.animation_offset = direction
+  local direction = math.floor(car.orientation * DIRECTIONS + 0.5) % DIRECTIONS
+  local step = math.floor((1 - mount.height) * (GEAR_STEPS - 1) + 0.5)
+  show_frame(mount, "shadow", direction)
+  show_frame(mount, "gear", direction * GEAR_STEPS + step)
+  show_frame(mount, "gear_mask", direction * GEAR_STEPS + step)
+  -- The glow is drawn to fit the folded wheels.
+  local flying = step == 0
+  if mount.flying ~= flying then
+    mount.flying = flying
+    mount.glow.visible = flying
+  end
+  if flying then
+    show_frame(mount, "glow", direction * GLOW_FRAMES + math.floor(tick / GLOW_TICKS) % GLOW_FRAMES)
   end
 end
 
@@ -266,6 +309,7 @@ end
 local function set_color(mount, color)
   mount.color = color
   mount.car.color = color
+  mount.gear_mask.color = color
   for _, occupant in pairs{mount.car.get_driver() or false, mount.car.get_passenger() or false} do
     local player = occupant and (occupant.object_name == "LuaPlayer" and occupant or occupant.player)
     if player then lend_color(player) end
@@ -278,24 +322,21 @@ local function is_empty(car)
   return not car.get_driver() and not car.get_passenger()
 end
 
-local function fly_to_caller(mount)
-  local car, player = mount.car, game.get_player(mount.caller)
+local function follow_route(mount)
+  local car, route = mount.car, mount.route
   if not is_empty(car) then
-    mount.caller = nil -- whoever got in is driving now
-    return
-  end
-  if not player or not player.connected or player.physical_surface ~= car.surface then
-    mount.caller = nil
-    car.speed = 0
+    mount.route = nil -- whoever got in is driving now
     return
   end
 
-  local dx = player.physical_position.x - car.position.x
-  local dy = player.physical_position.y - car.position.y
+  local dx, dy = route[1].x - car.position.x, route[1].y - car.position.y
   local distance = math.sqrt(dx * dx + dy * dy)
-  if distance <= CALL_STOP_DISTANCE then
-    mount.caller = nil
-    car.speed = 0
+  if distance <= (route[2] and CALL_PASS_DISTANCE or CALL_STOP_DISTANCE) then
+    table.remove(route, 1)
+    if not route[1] then
+      mount.route = nil
+      car.speed = 0
+    end
     return
   end
 
@@ -316,42 +357,99 @@ local function fly_to_caller(mount)
   car.speed = math.min(speed, math.max(car.speed, 0) + CALL_ACCELERATION)
 end
 
--- The car the player used last if it can come, otherwise the nearest one that can.
-local function find_car_for(player)
-  local function can_come(car)
-    return car and car.valid and car.force == player.force
-      and car.surface == player.physical_surface and is_empty(car)
+local function holds_remote(player)
+  local stack = player.cursor_stack
+  return stack and stack.valid_for_read and stack.name == REMOTE
+    and player.force.technologies[REMOTE_TECHNOLOGY].researched
+end
+
+local function clear_selection(player)
+  for _, circle in pairs(storage.selections[player.index] or {}) do
+    if circle.valid then circle.destroy() end
   end
-  local last = storage.last_cars[player.index]
-  if can_come(last) then return last end
-  local nearest, nearest_distance
-  for _, mount in pairs(storage.mounts) do
-    if can_come(mount.car) then
-      local dx = mount.car.position.x - player.physical_position.x
-      local dy = mount.car.position.y - player.physical_position.y
-      local distance = dx * dx + dy * dy
-      if not nearest or distance < nearest_distance then
-        nearest, nearest_distance = mount.car, distance
+  storage.selections[player.index] = nil
+end
+
+local function select_cars(player, surface, area)
+  local selection = storage.selections[player.index] or {}
+  storage.selections[player.index] = selection
+  for _, car in pairs(surface.find_entities_filtered{type = "car", area = area, force = player.force}) do
+    local mount = is_jet_car(car) and storage.mounts[car.unit_number]
+    if mount and not selection[car.unit_number] then
+      selection[car.unit_number] = rendering.draw_circle{
+        color = SELECTION_COLOR,
+        radius = 1.8,
+        width = 2,
+        target = car,
+        surface = surface,
+        players = {player}
+      }
+    end
+  end
+end
+
+-- Pressing the button starts a new selection, with the car under the cursor if there
+-- is one. Letting go adds the cars in the dragged area.
+script.on_event("jet-car-select", function(event)
+  local player = game.get_player(event.player_index)
+  if event.in_gui or not holds_remote(player) then return end
+  clear_selection(player)
+  local at = event.cursor_position
+  select_cars(player, player.surface, {{at.x - 1, at.y - 1}, {at.x + 1, at.y + 1}})
+end)
+
+script.on_event({
+  defines.events.on_player_selected_area, defines.events.on_player_alt_selected_area
+}, function(event)
+  local player = game.get_player(event.player_index)
+  if event.item == REMOTE and holds_remote(player) then
+    select_cars(player, event.surface, event.area)
+  end
+end)
+
+-- The circles only show while the remote is in hand, but the cars stay selected.
+script.on_event(defines.events.on_player_cursor_stack_changed, function(event)
+  local selection = storage.selections[event.player_index]
+  if not selection then return end
+  local visible = holds_remote(game.get_player(event.player_index)) and true or false
+  for _, circle in pairs(selection) do
+    if circle.valid then circle.visible = visible end
+  end
+end)
+
+local function send_cars(event, after_current_route)
+  local player = game.get_player(event.player_index)
+  if event.in_gui or not holds_remote(player) then return end
+  local sent, occupied = 0, false
+  for id in pairs(storage.selections[player.index] or {}) do
+    local mount = storage.mounts[id]
+    if not mount or not mount.car.valid then
+      storage.selections[player.index][id] = nil
+    elseif mount.car.surface == player.surface then
+      if is_empty(mount.car) then
+        sent = sent + 1
+        -- One car goes to the spot itself, the others to its right and left in turn.
+        local side = math.floor(sent / 2) * (sent % 2 == 0 and 1 or -1)
+        local spot = {x = event.cursor_position.x + side * CALL_SPACING, y = event.cursor_position.y}
+        if not (after_current_route and mount.route) then mount.route = {} end
+        table.insert(mount.route, spot)
+      else
+        occupied = true
       end
     end
   end
-  return nearest
+  if sent > 0 or occupied then
+    player.create_local_flying_text{
+      text = {sent > 0 and "jet-car-remote.coming" or "jet-car-remote.occupied"},
+      create_at_cursor = true
+    }
+  end
 end
 
-script.on_event(defines.events.on_player_selected_area, function(event)
-  if event.item ~= REMOTE then return end
-  local player = game.get_player(event.player_index)
-  local car = find_car_for(player)
-  local mount = car and storage.mounts[car.unit_number]
-  if mount then mount.caller = player.index end
-  player.create_local_flying_text{
-    text = {mount and "jet-car-remote.coming" or "jet-car-remote.no-car"},
-    create_at_cursor = true
-  }
-end)
+script.on_event("jet-car-send", function(event) send_cars(event, false) end)
+script.on_event("jet-car-send-next", function(event) send_cars(event, true) end)
 
 script.on_event(defines.events.on_player_driving_changed_state, function(event)
-  if is_jet_car(event.entity) then storage.last_cars[event.player_index] = event.entity end
   collect_colors()
   lend_color(game.get_player(event.player_index))
 end)
@@ -374,13 +472,13 @@ local function set_up(car)
   mount.color = mount.color or car.color or (car.last_user and car.last_user.color) or DEFAULT_COLOR
   car.color = mount.color
   set_speed(car)
-  attach_shadow(mount)
+  attach_pictures(mount)
   update_turrets(mount)
 end
 
 local function set_up_all()
   storage.mounts = storage.mounts or {}
-  storage.last_cars = storage.last_cars or {}
+  storage.selections = storage.selections or {}
   storage.lent_colors = storage.lent_colors or {}
   for _, surface in pairs(game.surfaces) do
     for _, car in pairs(surface.find_entities_filtered{type = "car"}) do
@@ -401,14 +499,14 @@ script.on_event(defines.events.on_tick, function(event)
   for id, mount in pairs(storage.mounts) do
     local car = mount.car
     if not car.valid then
-      -- The shadow goes away with the car.
+      -- The pictures go away with the car.
       for _, turret in pairs(mount.turrets) do
         if turret.valid then turret.destroy() end
       end
       storage.mounts[id] = nil
     else
-      if mount.caller then fly_to_caller(mount) end
-      if mount.shadow.valid then move_shadow(mount, event.tick) end
+      if mount.route then follow_route(mount) end
+      if mount.shadow.valid then animate(mount, event.tick) end
       local target
       for slot, gun in pairs(GUNS) do
         local turret = mount.turrets[gun.key]

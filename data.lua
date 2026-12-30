@@ -1,5 +1,5 @@
 -- The jet car is a copy of the base car with mech armor's flight rules.
--- Copying keeps the base car's graphics, sounds and stats until it has its own.
+-- Copying keeps the base car's gun, lights, sounds and stats.
 
 local collision_masks = data.raw["utility-constants"]["default"].default_collision_masks
 local character = data.raw["character"]["character"]
@@ -26,18 +26,26 @@ car.has_belt_immunity = true
 car.track_particle_triggers = nil -- no wheel dust or splashes
 car.render_layer = "air-object" -- draw above the buildings it flies over
 
+-- Pictures. Frame sizes and shifts are listed in graphics/jet-car-sheets.json. Every
+-- sheet has 8 columns and starts facing north, turning clockwise.
+local GRAPHICS = "__jet-car__/graphics/jet-car-"
+
+local function sheet(name, width, height, shift)
+  return {
+    filename = GRAPHICS .. name .. ".png",
+    priority = "low",
+    width = width,
+    height = height,
+    scale = 0.5,
+    shift = shift,
+    line_length = 8
+  }
+end
+
 -- Landing: the game cannot change a car's picture by state, so the shadow is taken
 -- off the car and drawn by control.lua, which slides it away in flight and back
 -- under the car on landing. Directions become frames, so the script can pick one.
 local shadow = {type = "animation", name = "jet-car-shadow", layers = {}}
-
-local function without_shadows(animation)
-  local layers = {}
-  for _, layer in pairs(animation.layers) do
-    if not layer.draw_as_shadow then table.insert(layers, layer) end
-  end
-  animation.layers = layers
-end
 
 for _, layer in pairs(car.animation.layers) do
   if layer.draw_as_shadow then
@@ -57,12 +65,59 @@ for _, layer in pairs(car.animation.layers) do
     table.insert(shadow.layers, frames)
   end
 end
-without_shadows(car.animation)
-without_shadows(car.turret_animation)
-data:extend({shadow})
+local turret_layers = {}
+for _, layer in pairs(car.turret_animation.layers) do
+  if not layer.draw_as_shadow then table.insert(turret_layers, layer) end
+end
+car.turret_animation.layers = turret_layers
+
+local hull = sheet("hull", 211, 175, util.by_pixel(2.25, -8.75))
+local hull_mask = sheet("hull-mask", 186, 148, util.by_pixel(2, -2))
+hull_mask.apply_runtime_tint = true
+for _, layer in pairs({hull, hull_mask}) do
+  layer.direction_count = 64
+  layer.repeat_count = 2 -- the car's lights need the same number of frames
+end
+car.animation = {layers = {hull, hull_mask}}
+car.icon = GRAPHICS .. "icon.png"
+car.icon_size = 64
+
+-- Moving parts, also drawn by control.lua, which picks the frame:
+--   gear and its colour mask: 8 steps for each direction, from folded to wheels down
+--   glow of the jet and rings: 4 flickering frames for each direction
+local function moving_part(name, width, height, shift, frame_count)
+  local animation = sheet(name, width, height, shift)
+  animation.type = "animation"
+  animation.name = "jet-car-" .. name
+  animation.filename = nil
+  animation.line_length = nil
+  animation.frame_count = frame_count
+  animation.stripes = {}
+  for part = 1, 2 do
+    animation.stripes[part] = {
+      filename = GRAPHICS .. name .. "-" .. part .. ".png",
+      width_in_frames = 8,
+      height_in_frames = frame_count / 2 / 8
+    }
+  end
+  return animation
+end
+
+local glow = moving_part("glow", 337, 239, util.by_pixel(2.25, -8.25), 64 * 4)
+glow.blend_mode = "additive"
+glow.draw_as_glow = true
+
+data:extend({
+  shadow,
+  moving_part("gear", 229, 179, util.by_pixel(2.25, -4.25), 64 * 8),
+  moving_part("gear-mask", 225, 173, util.by_pixel(2.25, -4.25), 64 * 8),
+  glow
+})
 
 local item = table.deepcopy(data.raw["item-with-entity-data"]["car"])
 item.name = "jet-car"
+item.icon = car.icon
+item.icon_size = car.icon_size
 item.place_result = "jet-car"
 item.order = "b[personal-transport]-c[jet-car]"
 item.weight = 1 * tons -- same as mech armor: one per rocket
@@ -74,13 +129,10 @@ table.insert(recipe.ingredients, {type = "item", name = "car", amount = 1})
 
 local technology = table.deepcopy(data.raw["technology"]["mech-armor"]) -- keeps its science packs
 technology.name = "jet-car"
-technology.icon = data.raw["technology"]["automobilism"].icon
-technology.icon_size = data.raw["technology"]["automobilism"].icon_size
+technology.icon = GRAPHICS .. "technology.png"
+technology.icon_size = 256
 technology.prerequisites = {"mech-armor", "automobilism"}
-technology.effects = {
-  {type = "unlock-recipe", recipe = "jet-car"},
-  {type = "unlock-recipe", recipe = "jet-car-remote"}
-}
+technology.effects = {{type = "unlock-recipe", recipe = "jet-car"}}
 technology.unit.count = 1000
 
 -- Railgun version: the same car with a second gun, built from a jet car and a railgun.
@@ -231,37 +283,38 @@ for _, base in pairs({car, railgun_car}) do
   end
 end
 
--- The remote calls a car to the player. Clicking with it anywhere raises an event
--- that control.lua answers; it selects nothing itself.
+-- Remote control: the game's own spidertron remote, which control.lua also answers for
+-- jet cars. Its button normally waits for the spidertron research, so this adds one
+-- that comes with the jet car's. The custom inputs report the remote's mouse buttons.
 local spidertron_remote = data.raw["spidertron-remote"]["spidertron-remote"]
-local click = {border_color = {71, 255, 73}, mode = {"nothing"}, cursor_box_type = "entity"}
+
+local remote_technology = {
+  type = "technology",
+  name = "jet-car-remote",
+  icons = {
+    {icon = technology.icon, icon_size = technology.icon_size},
+    {icon = spidertron_remote.icon, icon_size = 64, scale = 1, shift = {32, 32}}
+  },
+  prerequisites = {"jet-car"},
+  effects = {
+    {type = "nothing", effect_description = {"technology-effect.jet-car-remote"}}
+  },
+  unit = table.deepcopy(technology.unit)
+}
+remote_technology.unit.count = 500
+
+local shortcut = table.deepcopy(data.raw["shortcut"]["give-spidertron-remote"])
+shortcut.name = "jet-car-remote"
+shortcut.localised_name = {"shortcut-name.jet-car-remote"}
+shortcut.technology_to_unlock = "jet-car-remote"
+
+local function mouse_button(name, control)
+  return {type = "custom-input", name = name, key_sequence = "", linked_game_control = control}
+end
 
 data:extend({
-  {
-    type = "selection-tool",
-    name = "jet-car-remote",
-    icons = {
-      {icon = spidertron_remote.icon},
-      {icon = item.icon, scale = 0.25, shift = {8, 8}}
-    },
-    flags = {"not-stackable"},
-    subgroup = item.subgroup,
-    order = "b[personal-transport]-e[jet-car-remote]",
-    inventory_move_sound = spidertron_remote.inventory_move_sound,
-    pick_sound = spidertron_remote.pick_sound,
-    drop_sound = spidertron_remote.drop_sound,
-    stack_size = 1,
-    select = click,
-    alt_select = click
-  },
-  {
-    type = "recipe",
-    name = "jet-car-remote",
-    enabled = false,
-    ingredients = {
-      {type = "item", name = "radar", amount = 1},
-      {type = "item", name = "processing-unit", amount = 5}
-    },
-    results = {{type = "item", name = "jet-car-remote", amount = 1}}
-  }
+  remote_technology, shortcut,
+  mouse_button("jet-car-select", "select-for-blueprint"),
+  mouse_button("jet-car-send", "use-item"),
+  mouse_button("jet-car-send-next", "alternative-use-item")
 })
