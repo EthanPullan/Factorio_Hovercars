@@ -152,18 +152,7 @@ data:extend({
 --   jet-car [-railgun or -tesla] [-quality]
 -- control.lua swaps in the right one. All of them look and are called the same.
 
--- Railgun cars used to be a separate item. Those already made can still be placed.
-local railgun_item = table.deepcopy(item)
-railgun_item.name = "jet-car-railgun"
-railgun_item.place_result = "jet-car-railgun"
-railgun_item.hidden = true
-railgun_item.icons = {
-  {icon = item.icon},
-  {icon = data.raw["gun"]["railgun"].icon, scale = 0.25, shift = {8, 8}}
-}
-railgun_item.icon = nil
-
-data:extend({grid, car, item, railgun_item, recipe, technology})
+data:extend({grid, car, item, recipe, technology})
 
 local function add_version(name, gun, inventory_size)
   local version = table.deepcopy(car)

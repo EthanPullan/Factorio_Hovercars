@@ -30,14 +30,17 @@ local PANEL = "jet-car-panel"
 local SWATCH = PANEL .. "-swatch"
 local CHANNELS = {{name = "red", key = "r"}, {name = "green", key = "g"}, {name = "blue", key = "b"}}
 local MAGAZINES = 2 -- most that a turret holds copies of
--- `slot` is the car's ammo slot. `weapon` is the item to fit in the weapon slot, once
+local RELOAD_BELOW = 2 -- magazines left in a car's ammo slot
+local RELOAD_TICKS = 10
+-- `slot` is the car's ammo slot, for ammo of this `category`. `weapon` is the item to fit in the weapon slot, once
 -- `technology` is researched. `round` is what the turret fires in place of `item` (see
 -- data.lua). `auto` is the checkbox's starting state.
 local GUNS = {
-  {key = "machine-gun", slot = 1, turret = "jet-car-turret", auto = true},
+  {key = "machine-gun", slot = 1, category = "bullet", turret = "jet-car-turret", auto = true},
   {
     key = "railgun",
     slot = 2,
+    category = "railgun",
     weapon = "railgun",
     technology = "jet-car-railgun",
     turret = "jet-car-railgun-turret",
@@ -48,6 +51,7 @@ local GUNS = {
   {
     key = "tesla",
     slot = 2,
+    category = "tesla",
     weapon = "teslagun",
     technology = "jet-car-tesla",
     turret = "jet-car-tesla-turret",
@@ -208,6 +212,31 @@ local function update_turret(mount, gun)
   end
   mount.rounds[gun.key] = rounds_in(loaded)
   return turret
+end
+
+-- Fills a car's ammo slot from its trunk when it runs low, whoever is firing. A slot that
+-- still has ammo gets more of the same; an empty one takes the first that fits the gun.
+local function reload(car, gun)
+  if not has_gun(car, gun) then return end
+  local slot = car.get_inventory(defines.inventory.car_ammo)[gun.slot]
+  local loaded = slot.valid_for_read
+  if loaded and slot.count >= RELOAD_BELOW then return end
+  local trunk = car.get_inventory(defines.inventory.car_trunk)
+  for index = 1, #trunk do
+    local stack = trunk[index]
+    if stack.valid_for_read and stack.type == "ammo" then
+      local fits
+      if loaded then
+        fits = stack.name == slot.name and stack.quality.name == slot.quality.name
+      else
+        fits = stack.prototype.ammo_category.name == gun.category
+      end
+      if fits then
+        slot.transfer_stack(stack)
+        return
+      end
+    end
+  end
 end
 
 -- Before 0.9.3 the turrets took magazines out of the car. Gives those back.
@@ -790,7 +819,9 @@ script.on_event(defines.events.on_tick, function(event)
       if mount.route then follow_route(mount) end
       if mount.shadow.valid then animate(mount, event.tick) end
       local target
+      local reloading = (event.tick + id) % RELOAD_TICKS == 0
       for _, gun in pairs(GUNS) do
+        if reloading then reload(car, gun) end
         local turret = update_turret(mount, gun)
         if turret then target = target or turret.shooting_target end
       end

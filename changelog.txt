@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.4
+Date: 2026-12-30
+  Changes:
+    - The jet car's guns reload from matching ammo in its trunk, both when you fire and when they fire on their own.
+    - Removed the old railgun jet car item, which still showed up beside the jet car in menus. Any left in a save become normal jet cars without a railgun. Placed cars keep theirs.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.3
 Date: 2026-12-30
   Bugfixes:

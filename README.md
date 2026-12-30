@@ -14,9 +14,10 @@ Needs Factorio 2.1 and Space Age.
 - **Flies like mech armor:** over water, lava, cliffs, trees and buildings.
 - **Lands when it stops:** the wheels fold flat in flight and come down over clear ground.
 - **Carries a lot:** 80 slots, a 6x6 equipment grid and 1000 health.
-- **Gets better with quality:** more speed, inventory, health and equipment space.
+- **Gets better with quality:** more speed, inventory, health, weapon range and equipment space.
 - **Has its own colour:** set it in the car's window. It stays, whoever drives.
 - **Takes a second gun:** fit a railgun or tesla gun next to the machine gun.
+- **Reloads itself:** its guns refill from the ammo in the trunk.
 
 The recipe is mech armor's ingredients plus a car.
 
