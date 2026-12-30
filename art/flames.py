@@ -137,16 +137,23 @@ def default(t):             # grey; the script tints it
 
 LOOKS = dict(smoky=smoky, organic=organic, solid=solid, rocket=rocket, nuclear=nuclear, fusion=fusion, default=default)
 
+# Width and length of each look, compared to how it is painted above.
+SIZE = dict(smoky=(.88, .72), organic=(.88, .72), solid=(.88, .74), rocket=(.85, .60), nuclear=(.85, .66), fusion=(.85, .55), default=(.88, .74))
+
 def shrink(a): return a.reshape(H, SS, W, SS, a.shape[2]).mean((1, 3))
 def edge(a):                # fade to nothing at the frame's border
     y, x = np.mgrid[0:H, 0:W]; m = np.minimum(np.minimum(x, W - 1 - x), np.minimum(y, H - 1 - y)); return np.clip(m / 8, 0, 1)[..., None]
 def frames(name):
+    global X, D
+    full, (wide, long) = (X, D), SIZE[name]
+    X, D = X / wide, D / long
     flame, haze = [], []
     for i in range(N):
         a, s = LOOKS[name](i / N)
         a = shrink(np.clip(a, 0, 1)); a = a * edge(a); a[a < .012] = 0; flame.append(a)
         if s is not None:
             s[..., :3] *= s[..., 3:]; s = shrink(s); al = s[..., 3:]; s[..., :3] /= np.maximum(al, 1e-4); s[..., 3:] = al * edge(s); haze.append(np.clip(s, 0, 1))
+    X, D = full
     return flame, haze
 def sheet(fr):
     a = np.stack(fr); rows = N // COLUMNS
