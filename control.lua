@@ -15,7 +15,7 @@
 --
 -- Landing. A car that stops over clear ground lands, and takes off when it moves. The
 -- hull never changes; the script draws the parts that do: the shadow slides under the
--- car, the wheels come down and the jet's glow goes out.
+-- car, the wheels come down and the jet goes out.
 --
 -- Remote. The spidertron remote also selects and sends jet cars. The game only does
 -- that for spidertrons, so this script follows the remote's mouse buttons and steers
@@ -32,7 +32,7 @@ local SWATCH = PANEL .. "-swatch"
 local CHANNELS = {{name = "red", key = "r"}, {name = "green", key = "g"}, {name = "blue", key = "b"}}
 local MAGAZINES = 2 -- most that a turret holds copies of
 local RELOAD_BELOW = 2 -- magazines left in a car's ammo slot
-local CHECK_TICKS = 10 -- how often to reload, and to look for new engine tuning
+local CHECK_TICKS = 10 -- how often to reload, and to look for new fuel and engine tuning
 -- `slot` is the car's ammo slot, for ammo of this `category`. `weapon` is the item to fit in the weapon slot, once
 -- `technology` is researched. `round` is what the turret fires in place of `item` (see
 -- data.lua). `auto` is the checkbox's starting state.
@@ -84,10 +84,23 @@ local FUSION_REACTOR = "jet-car-fusion-reactor"
 local FLIGHT_TICKS = 30 -- time to land or take off
 local SHADOW_IN_FLIGHT = {x = 0.6, y = 0.9} -- tiles away from the landed shadow
 local DIRECTIONS = 64 -- pictures of the car, clockwise from north
-local PARTS = {gear = "jet-car-gear-", gear_mask = "jet-car-gear-mask-", glow = "jet-car-glow-"}
+local PARTS = {gear = "jet-car-gear-", gear_mask = "jet-car-gear-mask-"}
+-- What comes out of the jet for each fuel. Fuels from other mods get the default flame in
+-- their own glow colour, if they have one. It also shows when nothing is burning.
+local FLAMES = {
+  ["wood"] = "smoky", ["coal"] = "smoky", ["carbon"] = "smoky", ["tree-seed"] = "smoky",
+  ["spoilage"] = "organic", ["biter-egg"] = "organic", ["pentapod-egg"] = "organic",
+  ["yumako"] = "organic", ["yumako-mash"] = "organic", ["yumako-seed"] = "organic",
+  ["jellynut"] = "organic", ["jelly"] = "organic", ["jellynut-seed"] = "organic",
+  ["solid-fuel"] = "solid", ["rocket-fuel"] = "rocket", ["nuclear-fuel"] = "nuclear",
+  [FUSION_REACTOR] = "fusion"
+}
+local DEFAULT_FLAME_COLOR = {r = 0.35, g = 0.6, b = 1}
+local WHITE = {r = 1, g = 1, b = 1}
 local GEAR_STEPS = 8 -- pictures per direction, from folded to wheels down
-local GLOW_FRAMES = 4
-local GLOW_TICKS = 3 -- each glow picture stays this long
+local FLAME_FRAMES = 16
+local FLAME_CENTER = 2.125 -- tiles from the nozzle to the middle of the flame's picture
+local FLAME_TICKS = 3 -- each picture of the flame stays this long
 -- Just above "air-object", the car's own layer, so the wheels cover the hull.
 local PARTS_LAYER = "air-entity-info-icon"
 local LANDING_CHECK_TICKS = 15
@@ -112,7 +125,8 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 
 -- storage.mounts: unit number -> what the script attached to a car:
 --   car, height (0 landed, 1 flying), landing (boolean), color,
---   shadow, gear, gear_mask, glow (render objects),
+--   shadow, gear, gear_mask, rings, flame (render objects),
+--   fuel (that the flame is for, false for none),
 --   auto (gun key -> checkbox state), turrets (gun key -> turret entity),
 --   rounds (gun key -> rounds that turret held after it was last loaded),
 --   weapon_quality (of the gun in the weapon slot),
@@ -300,6 +314,29 @@ local function shadow_target(car, height)
   return {entity = car, offset = {SHADOW_IN_FLIGHT.x * height, SHADOW_IN_FLIGHT.y * height}}
 end
 
+-- Goes by the fuel that is burning, which may differ from the one waiting in the slot.
+local function choose_flame(mount)
+  local burning = mount.car.burner.currently_burning
+  local fuel = burning and burning.name.name or false
+  if mount.fuel == fuel then return end
+  mount.fuel = fuel
+  local look = FLAMES[fuel]
+  mount.flame.animation = "jet-car-flame-" .. (look or "default")
+  mount.flame.color = look and WHITE
+    or fuel and prototypes.item[fuel].fuel_glow_color or DEFAULT_FLAME_COLOR
+end
+
+local function draw_part(mount, part, animation)
+  if mount[part] and mount[part].valid then return end
+  mount[part] = rendering.draw_animation{
+    animation = animation,
+    animation_speed = 0,
+    render_layer = PARTS_LAYER,
+    target = mount.car,
+    surface = mount.car.surface
+  }
+end
+
 local function attach_pictures(mount)
   if not (mount.shadow and mount.shadow.valid) then
     mount.height = mount.height or 1
@@ -310,21 +347,18 @@ local function attach_pictures(mount)
       surface = mount.car.surface
     }
   end
-  for part, animation in pairs(PARTS) do
-    if not (mount[part] and mount[part].valid) then
-      mount[part] = rendering.draw_animation{
-        animation = animation .. "0",
-        animation_speed = 0,
-        render_layer = PARTS_LAYER,
-        target = mount.car,
-        surface = mount.car.surface
-      }
-    end
-  end
+  for part, animation in pairs(PARTS) do draw_part(mount, part, animation .. "0") end
+  draw_part(mount, "rings", "jet-car-rings")
+  draw_part(mount, "flame", "jet-car-flame-default")
+  -- Before 0.9.9 the rings and the flame were one picture.
+  if mount.glow and mount.glow.valid then mount.glow.destroy() end
+  mount.glow = nil
   mount.gear_mask.color = mount.color
   -- What the parts show now, so that they are only changed when needed.
   mount.frames = {}
   mount.flying = nil
+  mount.fuel = nil
+  choose_flame(mount)
 end
 
 -- Each part is four animations, for a quarter of the directions each (see data.lua).
@@ -357,6 +391,22 @@ local function picture_direction(orientation)
   return math.floor(turned * DIRECTIONS + 0.5) % DIRECTIONS
 end
 
+-- Puts the flame on the nozzle of the hull's picture for this direction. It points away
+-- from the car, and is shorter where the camera sees it more from the front or behind.
+local function turn_flame(mount, direction)
+  local angle = direction / DIRECTIONS * 2 * math.pi
+  local x, y = -0.998 * math.sin(angle), 0.706 * math.cos(angle) + 0.05
+  local flame = mount.flame
+  flame.orientation = math.atan2(x, -y) / (2 * math.pi) % 1
+  flame.y_scale = math.sqrt(x * x + y * y)
+  flame.target = {entity = mount.car, offset = {
+    0.07 - 1.589 * math.sin(angle) + x * FLAME_CENTER,
+    -0.313 + 1.124 * math.cos(angle) + y * FLAME_CENTER
+  }}
+  -- Under the hull when the car heads down the screen, so that it hides the nozzle.
+  flame.render_layer = math.cos(angle) < 0 and "smoke" or PARTS_LAYER
+end
+
 local function animate(mount, tick)
   local car, shadow = mount.car, mount.shadow
   if math.abs(car.speed) > STOPPED then
@@ -384,14 +434,20 @@ local function animate(mount, tick)
   end
   show_part(mount, "gear", direction, GEAR_STEPS, step)
   show_part(mount, "gear_mask", direction, GEAR_STEPS, step)
-  -- The glow is drawn to fit the folded wheels.
+  -- The rings are drawn to fit the folded wheels.
   local flying = step == 0
   if mount.flying ~= flying then
     mount.flying = flying
-    mount.glow.visible = flying
+    mount.rings.visible = flying
+    mount.flame.visible = flying
   end
   if flying then
-    show_part(mount, "glow", direction, GLOW_FRAMES, math.floor(tick / GLOW_TICKS) % GLOW_FRAMES)
+    if mount.frames.flame ~= direction then
+      mount.frames.flame = direction
+      mount.rings.animation_offset = direction
+      turn_flame(mount, direction)
+    end
+    mount.flame.animation_offset = math.floor(tick / FLAME_TICKS) % FLAME_FRAMES
   end
 end
 
@@ -805,7 +861,7 @@ local function swap(car, name)
     storage.mounts[new.unit_number] = mount
     mount.car = new
     -- The pictures follow the old car, so draw new ones.
-    for _, part in pairs{"shadow", "gear", "gear_mask", "glow"} do
+    for _, part in pairs{"shadow", "gear", "gear_mask", "rings", "flame"} do
       if mount[part] and mount[part].valid then mount[part].destroy() end
       mount[part] = nil
     end
@@ -914,10 +970,13 @@ script.on_event(defines.events.on_tick, function(event)
       if (event.tick + id) % STORM_ROLL_TICKS == 0 then charge_in_storm(mount) end
       check_retreat(mount)
       if mount.route then follow_route(mount) end
+      local checking = (event.tick + id) % CHECK_TICKS == 0
+      if checking then
+        set_speed(car)
+        choose_flame(mount)
+      end
       if mount.shadow.valid then animate(mount, event.tick) end
       local target
-      local checking = (event.tick + id) % CHECK_TICKS == 0
-      if checking then set_speed(car) end
       for _, gun in pairs(GUNS) do
         if checking then reload(car, gun) end
         local turret = update_turret(mount, gun)

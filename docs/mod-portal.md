@@ -20,6 +20,7 @@ A car with a jet on the back and mech armor's flight. Needs Space Age.
 - **Flies** over water, lava, cliffs, trees and buildings, and lands when you stop over clear ground.
 - **40 slots, a 6x6 equipment grid and 1000 health.** Higher quality adds speed, inventory, health, weapon range and equipment space.
 - **Its own colour** for each car, set in the car's window.
+- **An exhaust that changes with the fuel,** with a default for fuels from other mods.
 - **A weapon slot** for a railgun or tesla gun, next to the machine gun. The guns reload from the trunk.
 
 **Upgrades to research**

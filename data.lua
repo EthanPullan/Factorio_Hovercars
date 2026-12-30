@@ -86,7 +86,6 @@ car.icon_size = 64
 
 -- Moving parts, also drawn by control.lua, which picks the frame:
 --   gear and its colour mask: 8 steps for each direction, from folded to wheels down
---   glow of the jet and rings: 4 flickering frames for each direction
 -- An animation can have 255 frames at most, so each part is split into four, with 16
 -- directions each. There are two of those in a file.
 local function moving_part(name, width, height, shift, frames_per_direction)
@@ -97,10 +96,6 @@ local function moving_part(name, width, height, shift, frames_per_direction)
     animation.name = "jet-car-" .. name .. "-" .. quarter
     animation.frame_count = frame_count
     animation.y = quarter % 2 * frame_count / animation.line_length * height
-    if name == "glow" then
-      animation.blend_mode = "additive"
-      animation.draw_as_glow = true
-    end
     data:extend({animation})
   end
 end
@@ -108,7 +103,33 @@ end
 data:extend({shadow})
 moving_part("gear", 229, 179, util.by_pixel(2.25, -4.25), 8)
 moving_part("gear-mask", 225, 173, util.by_pixel(2.25, -4.25), 8)
-moving_part("glow", 337, 239, util.by_pixel(2.25, -8.25), 4)
+
+-- The glow under the wheels in flight, one frame for each direction.
+local rings = sheet("rings", 195, 139, util.by_pixel(2.25, -7.25))
+rings.type = "animation"
+rings.name = "jet-car-rings"
+rings.frame_count = 64
+rings.blend_mode = "additive"
+rings.draw_as_glow = true
+data:extend({rings})
+
+-- The jet's flame, one for each kind of fuel (see FLAMES in control.lua). They point up,
+-- and control.lua turns them. Some have smoke under them.
+local function flame_layer(name, glow)
+  local layer = sheet(name, 128, 320, {0, 0})
+  layer.frame_count = 16
+  layer.blend_mode = glow and "additive" or nil
+  layer.draw_as_glow = glow
+  return layer
+end
+
+for _, look in pairs({"default", "smoky", "organic", "solid", "rocket", "nuclear", "fusion"}) do
+  local layers = {flame_layer("flame-" .. look, true)}
+  if look == "smoky" or look == "organic" then
+    table.insert(layers, 1, flame_layer("smoke-" .. look, false))
+  end
+  data:extend({{type = "animation", name = "jet-car-flame-" .. look, layers = layers}})
+end
 
 local item = table.deepcopy(data.raw["item-with-entity-data"]["car"])
 item.name = "jet-car"

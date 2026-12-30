@@ -16,6 +16,7 @@ Needs Factorio 2.1 and Space Age.
 - **Carries cargo:** 40 slots, a 6x6 equipment grid and 1000 health.
 - **Gets better with quality:** more speed, inventory, health, weapon range and equipment space.
 - **Has its own colour:** set it in the car's window. It stays, whoever drives.
+- **Shows its fuel:** the jet's exhaust changes with what is burning, from sooty wood to green nuclear fuel.
 - **Takes a second gun:** fit a railgun or tesla gun next to the machine gun. A gun of better quality than the car keeps its longer range.
 - **Reloads itself:** its guns refill from the ammo in the trunk.
 
