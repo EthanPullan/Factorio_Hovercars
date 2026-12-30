@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.0
+Date: 2026-12-30
+  Changes:
+    - The fusion drive now puts a fixed reactor in the fuel slot, which never runs out and is as fast as the best fuel at the best quality. The equipment grid is back to its normal size, without a reactor in it.
+---------------------------------------------------------------------------------------------------
 Version: 0.8.1
 Date: 2026-12-30
   Changes:
