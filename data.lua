@@ -129,61 +129,122 @@ technology.prerequisites = {"mech-armor", "automobilism"}
 technology.effects = {{type = "unlock-recipe", recipe = "jet-car"}}
 technology.unit.count = 1000
 
--- Railgun version: the same car with a second gun, built from a jet car and a railgun.
--- A car's guns are fixed in its prototype, so the upgrade has to be a separate car.
+-- Versions of the car. Its guns, grid size and trunk size are fixed in its prototype, so
+-- there is a hidden car for each combination, named in this order:
+--   jet-car [-fusion] [-railgun or -tesla] [-quality]
+-- control.lua swaps in the right one. All of them look and are called the same.
 
-local railgun_car = table.deepcopy(car)
-railgun_car.name = "jet-car-railgun"
-railgun_car.minable.result = "jet-car-railgun"
-table.insert(railgun_car.guns, "railgun")
+-- The fusion drive's larger grid. A car picked up keeps its grid in the item, and the
+-- plain item's car has no room for a larger one, so these cars have an item of their own.
+local large_grid = table.deepcopy(grid)
+large_grid.name = "jet-car-fusion-equipment-grid"
+large_grid.width = 7
+large_grid.height = 7
+large_grid.equipment_categories = {"armor", "jet-car-reactor"}
 
+-- The reactor built into them. Its category keeps it out of every other grid, and
+-- control.lua puts it back if someone takes it out.
+local reactor = table.deepcopy(data.raw["generator-equipment"]["fusion-reactor-equipment"])
+reactor.name = "jet-car-fusion-reactor"
+reactor.categories = {"jet-car-reactor"}
+reactor.take_result = "jet-car-fusion-reactor"
+
+local reactor_item = table.deepcopy(data.raw["item"]["fusion-reactor-equipment"])
+reactor_item.name = "jet-car-fusion-reactor"
+reactor_item.place_as_equipment_result = "jet-car-fusion-reactor"
+reactor_item.hidden = true
+reactor_item.auto_recycle = false
+
+local fusion_item = table.deepcopy(item)
+fusion_item.name = "jet-car-fusion"
+fusion_item.localised_name = {"entity-name.jet-car"}
+fusion_item.place_result = "jet-car-fusion"
+fusion_item.hidden = true
+
+-- Railgun cars used to be a separate item. Those already made can still be placed.
 local railgun_item = table.deepcopy(item)
 railgun_item.name = "jet-car-railgun"
 railgun_item.place_result = "jet-car-railgun"
-railgun_item.order = "b[personal-transport]-d[jet-car-railgun]"
+railgun_item.hidden = true
 railgun_item.icons = {
   {icon = item.icon},
   {icon = data.raw["gun"]["railgun"].icon, scale = 0.25, shift = {8, 8}}
 }
 railgun_item.icon = nil
-railgun_car.icons = table.deepcopy(railgun_item.icons)
-railgun_car.icon = nil
 
-local railgun_recipe = {
-  type = "recipe",
-  name = "jet-car-railgun",
-  enabled = false,
-  energy_required = 10,
-  ingredients = {
-    {type = "item", name = "jet-car", amount = 1},
-    {type = "item", name = "railgun", amount = 1}
-  },
-  results = {{type = "item", name = "jet-car-railgun", amount = 1}}
-}
+data:extend({{type = "equipment-category", name = "jet-car-reactor"}, reactor, reactor_item})
+data:extend({grid, large_grid, car, item, fusion_item, railgun_item, recipe, technology})
 
--- A technology picture made of the car's with a smaller one in its corner.
-local function car_icons(technology_name)
-  local corner = data.raw["technology"][technology_name]
-  return {
-    {icon = technology.icon, icon_size = technology.icon_size},
-    {icon = corner.icon, icon_size = corner.icon_size, scale = 0.25, shift = {32, 32}}
-  }
+local function add_version(name, fusion, gun, inventory_size)
+  local version = table.deepcopy(car)
+  version.name = name
+  version.localised_name = {"entity-name.jet-car"}
+  version.localised_description = {"entity-description.jet-car"}
+  version.hidden = true
+  version.inventory_size = inventory_size
+  version.placeable_by = {{item = "jet-car", count = 1}}
+  if fusion then
+    version.equipment_grid = large_grid.name
+    version.minable.result = "jet-car-fusion"
+    version.placeable_by = {{item = "jet-car-fusion", count = 1}, {item = "jet-car", count = 1}}
+  end
+  if gun then
+    table.insert(version.guns, gun)
+    table.insert(version.flags, "not-blueprintable") -- or a blueprint would give the gun for free
+  end
+  data:extend({version})
 end
 
-local railgun_technology = {
-  type = "technology",
-  name = "jet-car-railgun",
-  icons = car_icons("railgun"),
-  prerequisites = {"jet-car", "railgun"},
-  effects = {{type = "unlock-recipe", recipe = "jet-car-railgun"}},
-  unit = table.deepcopy(data.raw["technology"]["railgun"].unit)
-}
-railgun_technology.unit.count = 1000
+for _, fusion in pairs({"", "-fusion"}) do
+  for suffix, gun in pairs({[""] = false, ["-railgun"] = "railgun", ["-tesla"] = "teslagun"}) do
+    local name = "jet-car" .. fusion .. suffix
+    if name ~= "jet-car" then add_version(name, fusion ~= "", gun, car.inventory_size) end
+    -- The trunk grows like a chest's: 30% per quality level.
+    for _, quality in pairs(data.raw["quality"]) do
+      if quality.level > 0 then
+        local multiplier = quality.inventory_size_multiplier or quality.default_multiplier or 1 + 0.3 * quality.level
+        add_version(name .. "-" .. quality.name, fusion ~= "", gun, math.floor(car.inventory_size * multiplier))
+      end
+    end
+  end
+end
 
-data:extend({
-  grid, car, item, recipe, technology,
-  railgun_car, railgun_item, railgun_recipe, railgun_technology
-})
+-- Research. Each add-on works on every jet car once researched; control.lua checks for it.
+
+-- `packs` are the science packs to use; the jet car's own are added where missing.
+local function add_on(name, needs, corner_name, count, packs)
+  local corner = data.raw["technology"][corner_name]
+  local ingredients = table.deepcopy(packs)
+  local has_pack = {}
+  for _, pack in pairs(ingredients) do has_pack[pack[1]] = true end
+  for _, pack in pairs(technology.unit.ingredients) do
+    if not has_pack[pack[1]] then table.insert(ingredients, table.deepcopy(pack)) end
+  end
+  data:extend({{
+    type = "technology",
+    name = name,
+    icons = {
+      {icon = technology.icon, icon_size = technology.icon_size},
+      {icon = corner.icon, icon_size = corner.icon_size, scale = 0.25, shift = {32, 32}}
+    },
+    prerequisites = {"jet-car", needs},
+    effects = {{type = "nothing", effect_description = {"technology-effect." .. name}}},
+    unit = {count = count, ingredients = ingredients, time = 60}
+  }})
+end
+
+local function packs_of(technology_name)
+  return data.raw["technology"][technology_name].unit.ingredients
+end
+
+add_on("jet-car-railgun", "railgun", "railgun", 1000, packs_of("railgun"))
+add_on("jet-car-tesla", "tesla-weapons", "tesla-weapons", 1000, {})
+add_on("jet-car-storm-charging", "lightning-collector", "lightning-collector", 500, {})
+add_on("jet-car-plating", "metallurgic-science-pack", "tungsten-steel", 1000, {{"metallurgic-science-pack", 1}})
+add_on(
+  "jet-car-fusion", "fusion-reactor-equipment", "fusion-reactor-equipment", 2000, packs_of("fusion-reactor-equipment")
+)
+add_on("jet-car-autonomous-targeting", "spidertron", "gun-turret", 2000, packs_of("spidertron"))
 
 -- Autonomous targeting: base game gun turrets, invisible and untouchable, that
 -- control.lua keeps on top of the car, one for each of its guns.
@@ -224,7 +285,6 @@ turret.attack_parameters = table.deepcopy(data.raw["gun"]["vehicle-machine-gun"]
 
 local railgun_turret = table.deepcopy(turret)
 railgun_turret.name = "jet-car-railgun-turret"
-railgun_turret.localised_name = {"entity-name.jet-car-railgun"}
 railgun_turret.attack_parameters = table.deepcopy(data.raw["gun"]["railgun"].attack_parameters)
 railgun_turret.attack_parameters.health_penalty = -10 -- like the railgun turret, prefer healthy targets
 
@@ -237,45 +297,11 @@ railgun_round.localised_name = {"item-name.railgun-ammo"}
 railgun_round.hidden = true
 railgun_round.ammo_type.action.force = "enemy"
 
-local spidertron_technology = data.raw["technology"]["spidertron"]
-local targeting = {
-  type = "technology",
-  name = "jet-car-autonomous-targeting",
-  icons = car_icons("gun-turret"),
-  prerequisites = {"jet-car", "spidertron"},
-  effects = {
-    {type = "nothing", effect_description = {"technology-effect.jet-car-autonomous-targeting"}}
-  },
-  unit = table.deepcopy(spidertron_technology.unit)
-}
-targeting.unit.count = 2000
--- Spidertron's science packs, plus any the jet car needs on top.
-local has_pack = {}
-for _, pack in pairs(targeting.unit.ingredients) do has_pack[pack[1]] = true end
-for _, pack in pairs(technology.unit.ingredients) do
-  if not has_pack[pack[1]] then table.insert(targeting.unit.ingredients, table.deepcopy(pack)) end
-end
+local tesla_turret = table.deepcopy(turret)
+tesla_turret.name = "jet-car-tesla-turret"
+tesla_turret.attack_parameters = table.deepcopy(data.raw["gun"]["teslagun"].attack_parameters)
 
-data:extend({turret, railgun_turret, railgun_round, targeting})
-
--- Bigger trunks for higher qualities. The game does not scale a car's inventory, so
--- each quality gets its own hidden car, which control.lua swaps in when one is placed.
--- The growth matches chests: 30% per level.
-for _, base in pairs({car, railgun_car}) do
-  for _, quality in pairs(data.raw["quality"]) do
-    if quality.level > 0 then
-      local bigger = table.deepcopy(base)
-      local multiplier = quality.inventory_size_multiplier or quality.default_multiplier or 1 + 0.3 * quality.level
-      bigger.name = base.name .. "-" .. quality.name
-      bigger.localised_name = {"entity-name." .. base.name}
-      bigger.localised_description = {"entity-description." .. base.name}
-      bigger.inventory_size = math.floor(base.inventory_size * multiplier)
-      bigger.placeable_by = {item = base.name, count = 1}
-      bigger.hidden = true
-      data:extend({bigger})
-    end
-  end
-end
+data:extend({turret, railgun_turret, railgun_round, tesla_turret})
 
 -- Remote control: the game's own spidertron remote, which control.lua also answers for
 -- jet cars. Its button normally waits for the spidertron research, so this adds one

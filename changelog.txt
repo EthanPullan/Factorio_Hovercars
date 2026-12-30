@@ -1,4 +1,13 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.8.0
+Date: 2026-12-30
+  Features:
+    - The jet car has a weapon slot in its window. Put a railgun in it once the jet car railgun is researched, instead of crafting a second car. Existing railgun jet cars keep their railgun and give it back when picked up.
+    - Added research to fit a tesla gun in the weapon slot, with its own automatic fire checkbox.
+    - Added storm charging research. Jet cars on Fulgora have a chance to charge the batteries in their grid during a storm.
+    - Added tungsten plating research, which stops 60% of the physical damage jet cars take.
+    - Added fusion drive research. Every jet car gets a 7x7 equipment grid with a fixed fusion reactor, and needs no fuel.
+---------------------------------------------------------------------------------------------------
 Version: 0.7.2
 Date: 2026-12-30
   Bugfixes:

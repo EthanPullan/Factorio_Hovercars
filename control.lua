@@ -3,8 +3,16 @@
 -- fires; this script only keeps the turrets on the car, feeds them, points the car's
 -- visible gun, and shows a checkbox for each gun.
 --
--- Quality. The game only scales a car's health and equipment grid, so this script
--- adds speed, and swaps in a version of the car with a bigger trunk.
+-- Weapons and quality. A car's guns, grid size and trunk size are fixed in its prototype,
+-- so there is a hidden car for each combination (see data.lua). Fitting a gun in the
+-- weapon slot, placing a higher quality car, or researching the fusion drive swaps the
+-- car for the right one and moves everything in it across. The script also adds speed for
+-- quality; the game does health and grid.
+--
+-- Add-ons. Tungsten plating undoes part of the physical damage a car takes. Storm
+-- charging gives cars on Fulgora a chance to fill their batteries during a storm. The
+-- fusion drive gives every car a larger grid with a fixed reactor in it, and no more need
+-- for fuel.
 --
 -- Landing. A car that stops over clear ground lands, and takes off when it moves. The
 -- hull never changes; the script draws the parts that do: the shadow slides under the
@@ -18,23 +26,51 @@
 -- paints a car in its driver's colour while they are in it, so the script lends the
 -- driver the car's colour for the ride and gives them their own back afterwards.
 
-local TECHNOLOGY = "jet-car-autonomous-targeting"
+local TARGETING_TECHNOLOGY = "jet-car-autonomous-targeting"
 local PANEL = "jet-car-panel"
 local SWATCH = PANEL .. "-swatch"
 local CHANNELS = {{name = "red", key = "r"}, {name = "green", key = "g"}, {name = "blue", key = "b"}}
 local MAGAZINES = 2 -- kept in each turret; the rest stays in the car's ammo slot
--- In the order of the car's ammo slots. `round` is what the turret fires in place of
--- `item` (see data.lua). `auto` is the checkbox's starting state.
+-- `slot` is the car's ammo slot. `weapon` is the item to fit in the weapon slot, once
+-- `technology` is researched. `round` is what the turret fires in place of `item` (see
+-- data.lua). `auto` is the checkbox's starting state.
 local GUNS = {
-  {key = "machine-gun", turret = "jet-car-turret", auto = true},
+  {key = "machine-gun", slot = 1, turret = "jet-car-turret", auto = true},
   {
     key = "railgun",
+    slot = 2,
+    weapon = "railgun",
+    technology = "jet-car-railgun",
     turret = "jet-car-railgun-turret",
     item = "railgun-ammo",
     round = "jet-car-railgun-round",
     auto = false
+  },
+  {
+    key = "tesla",
+    slot = 2,
+    weapon = "teslagun",
+    technology = "jet-car-tesla",
+    turret = "jet-car-tesla-turret",
+    auto = false
   }
 }
+local WEAPON_SLOT = PANEL .. "-weapon"
+
+local PLATING_TECHNOLOGY = "jet-car-plating"
+local PLATING = 0.6 -- share of physical damage it stops
+
+local STORM_TECHNOLOGY = "jet-car-storm-charging"
+local STORM_PLANET = "fulgora"
+local STORM_ROLL_TICKS = 10 * 60
+local STORM_CHANCE = 0.25
+local STORM_CHARGE = 0.2 -- share of each battery's capacity
+
+local FUSION_TECHNOLOGY = "jet-car-fusion"
+local FUSION_REACTOR = "jet-car-fusion-reactor"
+local REACTOR_SIZE = 4 -- grid squares along each side
+local FUSION_FUEL = "nuclear-fuel" -- the reactor drives the car as well as this does
+local FUEL_CHECK_TICKS = 15
 
 local FLIGHT_TICKS = 30 -- time to land or take off
 local SHADOW_IN_FLIGHT = {x = 0.6, y = 0.9} -- tiles away from the landed shadow
@@ -66,8 +102,12 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   car, height (0 landed, 1 flying), landing (boolean), color,
 --   shadow, gear, gear_mask, glow (render objects),
 --   auto (gun key -> checkbox state), turrets (gun key -> turret entity),
---   and route (list of positions) while the remote is flying the car.
+--   weapon_quality (of the gun in the weapon slot),
+--   health (as of the last tick), and route (list of positions) while the remote is
+--   flying the car.
 -- storage.lent_colors: player index -> {car, lent, own} while a player is in a car.
+-- storage.reactor_takers: player index -> quality of the built-in reactor they took out
+--   of a car this tick.
 -- storage.selections: player index -> unit number -> circle drawn around a car that
 --   player selected with the remote.
 
@@ -76,18 +116,37 @@ local function is_jet_car(entity)
   return entity and entity.valid and entity.type == "car" and entity.name:find("^jet%-car") ~= nil
 end
 
-local function is_researched(force)
-  return force.technologies[TECHNOLOGY].researched
+local function is_researched(force, technology)
+  return force.technologies[technology].researched
+end
+
+local function has_gun(car, gun)
+  return not gun.weapon or car.name:find("-" .. gun.key, 1, true) ~= nil
+end
+
+-- The gun in the weapon slot, if there is one.
+local function fitted_gun(car)
+  for _, gun in pairs(GUNS) do
+    if gun.weapon and has_gun(car, gun) then return gun end
+  end
+end
+
+-- What does not fit in the inventory lands on the ground.
+local function give(player, stack)
+  local count = stack.count
+  local given = player.insert(stack)
+  if given < count then
+    player.physical_surface.spill_item_stack{
+      position = player.physical_position,
+      stack = {name = stack.name, count = count - given, quality = stack.quality}
+    }
+  end
 end
 
 -- Turrets
 
 local function magazine_slot(turret)
   return turret.get_inventory(defines.inventory.turret_ammo)[1]
-end
-
-local function has_gun(car, slot)
-  return slot <= #car.get_inventory(defines.inventory.car_ammo)
 end
 
 -- Removes a gun's turret and hands its ammo to `receiver` (a car or an inventory).
@@ -109,11 +168,11 @@ end
 -- Adds or removes turrets so that they match the car's guns and checkboxes.
 local function update_turrets(mount)
   local car = mount.car
-  if not is_researched(car.force) then return end
-  for slot, gun in pairs(GUNS) do
+  if not is_researched(car.force, TARGETING_TECHNOLOGY) then return end
+  for _, gun in pairs(GUNS) do
     if not mount.auto[gun.key] then
       detach_turret(mount, gun, car)
-    elseif not mount.turrets[gun.key] and has_gun(car, slot) then
+    elseif not mount.turrets[gun.key] and has_gun(car, gun) then
       local turret = car.surface.create_entity{
         name = gun.turret, position = car.position, force = car.force, quality = car.quality
       }
@@ -125,10 +184,10 @@ local function update_turrets(mount)
   end
 end
 
-local function reload(car, turret, slot, gun)
+local function reload(car, turret, gun)
   local loaded = magazine_slot(turret)
   if loaded.valid_for_read and loaded.count >= MAGAZINES then return end
-  local spare = car.get_inventory(defines.inventory.car_ammo)[slot]
+  local spare = car.get_inventory(defines.inventory.car_ammo)[gun.slot]
   if not spare.valid_for_read then return end
   if not gun.round then
     loaded.transfer_stack(spare, 1)
@@ -165,8 +224,7 @@ end
 
 local function attach_pictures(mount)
   if not (mount.shadow and mount.shadow.valid) then
-    mount.height = 1
-    mount.landing = false
+    mount.height = mount.height or 1
     mount.shadow = rendering.draw_animation{
       animation = "jet-car-shadow",
       animation_speed = 0,
@@ -259,38 +317,90 @@ local function animate(mount, tick)
   end
 end
 
--- Quality
+-- Engine
 
 local function set_speed(car)
   -- Top speed follows the square root of engine power, hence the square.
   car.effectivity_modifier = (1 + SPEED_PER_LEVEL * car.quality.level) ^ 2
 end
 
--- Replaces a newly placed car with the version whose trunk fits its quality.
-local function fit_trunk(car)
-  local name = car.name .. "-" .. car.quality.name
-  if not prototypes.entity[name] then return car end
-  local bigger = car.surface.create_entity{
-    name = name, position = car.position, force = car.force, quality = car.quality
-  }
-  if not bigger then return car end
-  bigger.orientation = car.orientation
-  bigger.health = car.health
-  bigger.last_user = car.last_user
-  if car.color then bigger.color = car.color end
-  bigger.driver_is_gunner = car.driver_is_gunner
+local function has_fusion_drive(car)
+  return car.name:find("-fusion", 1, true) ~= nil
+end
+
+-- The engine always has a full load of fuel burning. The fuel slot is left alone.
+local function run_on_fusion(car)
+  car.burner.currently_burning = FUSION_FUEL
+  car.burner.remaining_burning_fuel = prototypes.item[FUSION_FUEL].fuel_value
+end
+
+-- Puts the built-in reactor in a corner of the grid, if it is not there yet.
+local function install_reactor(grid, quality)
+  for _, equipment in pairs(grid.equipment) do
+    if equipment.name == FUSION_REACTOR then return end
+  end
+  local corner = {grid.width - REACTOR_SIZE, grid.height - REACTOR_SIZE}
+  if not grid.put{name = FUSION_REACTOR, quality = quality, position = corner} then
+    grid.put{name = FUSION_REACTOR, quality = quality} -- wherever there is room
+  end
+end
+
+script.on_event(defines.events.on_equipment_removed, function(event)
+  if event.equipment == FUSION_REACTOR and event.grid.valid then
+    install_reactor(event.grid, event.quality)
+  end
+end)
+
+script.on_event(defines.events.on_player_removed_equipment, function(event)
+  if event.equipment == FUSION_REACTOR then storage.reactor_takers[event.player_index] = event.quality end
+end)
+
+-- The reactor is back in its grid, so the one in the player's hands has to go.
+local function take_back_reactors()
+  for index, quality in pairs(storage.reactor_takers) do
+    storage.reactor_takers[index] = nil
+    local player = game.get_player(index)
+    local cursor = player and player.cursor_stack
+    if cursor and cursor.valid_for_read and cursor.name == FUSION_REACTOR then cursor.clear() end
+    local held = player and player.get_item_count{name = FUSION_REACTOR, quality = quality} or 0
+    if held > 0 then player.remove_item{name = FUSION_REACTOR, quality = quality, count = held} end
+  end
+end
+
+-- Add-ons
+
+local function charge_in_storm(mount)
+  local car = mount.car
+  local surface = car.surface
+  if not surface.planet or surface.planet.name ~= STORM_PLANET then return end
+  -- Lightning strikes from sunset to sunrise.
+  if surface.daytime < surface.dusk or surface.daytime > surface.dawn then return end
+  if not is_researched(car.force, STORM_TECHNOLOGY) or math.random() >= STORM_CHANCE then return end
+  local charged = false
   for _, equipment in pairs(car.grid.equipment) do
-    local copy = bigger.grid.put{
-      name = equipment.name, quality = equipment.quality, position = equipment.position
-    }
-    if copy then
-      if equipment.energy > 0 then copy.energy = equipment.energy end
-      if equipment.shield > 0 then copy.shield = equipment.shield end
+    if equipment.type == "battery-equipment" and equipment.energy < equipment.max_energy then
+      equipment.energy = math.min(equipment.max_energy, equipment.energy + STORM_CHARGE * equipment.max_energy)
+      charged = true
     end
   end
-  car.destroy()
-  return bigger
+  if charged then surface.create_entity{name = "spark-explosion-higher", position = car.position} end
 end
+
+script.on_event(defines.events.on_entity_damaged, function(event)
+  local car = event.entity
+  local mount = is_jet_car(car) and storage.mounts[car.unit_number]
+  if not mount or not is_researched(car.force, PLATING_TECHNOLOGY) then return end
+  local before = mount.health or event.final_health
+  -- Shields may have taken some of the damage, so go by the health that was lost.
+  local lost = event.final_health > 0 and before - event.final_health or event.final_damage_amount
+  lost = math.min(lost, event.final_damage_amount)
+  local health = (event.final_health > 0 and event.final_health + lost or before) - lost * (1 - PLATING)
+  if lost > 0 and health > event.final_health then car.health = health end
+  mount.health = car.health
+end, {
+  {filter = "type", type = "car"},
+  {filter = "damage-type", type = "physical", mode = "and"}
+})
 
 -- Colour
 
@@ -481,9 +591,9 @@ end)
 local function set_up(car)
   local mount = storage.mounts[car.unit_number] or {car = car}
   storage.mounts[car.unit_number] = mount
-  if not mount.auto then
-    mount.auto = {}
-    for _, gun in pairs(GUNS) do mount.auto[gun.key] = gun.auto end
+  mount.auto = mount.auto or {}
+  for _, gun in pairs(GUNS) do
+    if mount.auto[gun.key] == nil then mount.auto[gun.key] = gun.auto end
   end
   mount.turrets = mount.turrets or {}
   -- The game stores a car's colour in its item, so a car placed again keeps it.
@@ -494,13 +604,184 @@ local function set_up(car)
   update_turrets(mount)
 end
 
+-- Swapping cars
+
+-- The version of this car that carries this gun, with the grid and trunk it should have
+-- (see data.lua). A car never goes back to the small grid, as its contents may not fit.
+local function version_with(car, gun)
+  local name = "jet-car"
+  if has_fusion_drive(car) or is_researched(car.force, FUSION_TECHNOLOGY) then
+    name = name .. "-fusion"
+  end
+  if gun then name = name .. "-" .. gun.key end
+  local bigger = name .. "-" .. car.quality.name
+  return prototypes.entity[bigger] and bigger or name
+end
+
+local function move_contents(from, to)
+  for _, inventory in pairs{defines.inventory.car_trunk, defines.inventory.car_ammo} do
+    local old, new = from.get_inventory(inventory), to.get_inventory(inventory)
+    for slot = 1, math.min(#old, #new) do
+      if inventory == defines.inventory.car_trunk then
+        local filter = old.get_filter(slot)
+        if filter then new.set_filter(slot, filter) end
+      end
+      if old[slot].valid_for_read then new[slot].swap_stack(old[slot]) end
+    end
+  end
+  local old_trunk = from.get_inventory(defines.inventory.car_trunk)
+  local limit = old_trunk.get_bar()
+  if limit <= #old_trunk then to.get_inventory(defines.inventory.car_trunk).set_bar(limit) end
+
+  local fuel, new_fuel = from.burner.inventory, to.burner.inventory
+  for slot = 1, #fuel do
+    if fuel[slot].valid_for_read then new_fuel[slot].swap_stack(fuel[slot]) end
+  end
+  local burning = from.burner.currently_burning
+  if burning then
+    to.burner.currently_burning = {name = burning.name.name, quality = burning.quality.name}
+    to.burner.remaining_burning_fuel = from.burner.remaining_burning_fuel
+  end
+end
+
+-- Equipment keeps its place where it can. The reactor may be in the way, so the rest goes
+-- wherever there is room, then to the trunk, then on the ground.
+local function move_equipment(from, to)
+  if has_fusion_drive(to) and not has_fusion_drive(from) then install_reactor(to.grid, to.quality) end
+  local homeless = {}
+  local function move(equipment, position)
+    local copy = to.grid.put{name = equipment.name, quality = equipment.quality, position = position}
+    if not copy then return false end
+    if equipment.energy > 0 then copy.energy = equipment.energy end
+    if equipment.shield > 0 then copy.shield = equipment.shield end
+    return true
+  end
+  for _, equipment in pairs(from.grid.equipment) do
+    if not move(equipment, equipment.position) then table.insert(homeless, equipment) end
+  end
+  for _, equipment in pairs(homeless) do
+    if equipment.type ~= "equipment-ghost" and not move(equipment) then
+      local item = {name = equipment.prototype.take_result.name, count = 1, quality = equipment.quality}
+      if to.get_inventory(defines.inventory.car_trunk).insert(item) == 0 then
+        to.surface.spill_item_stack{position = to.position, stack = item}
+      end
+    end
+  end
+end
+
+-- Puts another jet car in this one's place, with everything in it, and returns it.
+local function swap(car, name)
+  if car.name == name then return car end
+  local new = car.surface.create_entity{
+    name = name, position = car.position, force = car.force, quality = car.quality
+  }
+  if not new then return car end
+  local id = car.unit_number
+  new.orientation = car.orientation
+  new.speed = car.speed
+  new.health = car.health
+  new.last_user = car.last_user
+  if car.color then new.color = car.color end
+  new.driver_is_gunner = car.driver_is_gunner
+  new.relative_turret_orientation = car.relative_turret_orientation
+  move_contents(car, new)
+  move_equipment(car, new)
+
+  local mount = storage.mounts[id]
+  if mount then
+    storage.mounts[id] = nil
+    storage.mounts[new.unit_number] = mount
+    mount.car = new
+    -- The pictures follow the old car, so draw new ones.
+    for _, part in pairs{"shadow", "gear", "gear_mask", "glow"} do
+      if mount[part] and mount[part].valid then mount[part].destroy() end
+      mount[part] = nil
+    end
+    set_up(new)
+  end
+  for _, selection in pairs(storage.selections) do
+    if selection[id] then
+      selection[new.unit_number] = selection[id]
+      selection[new.unit_number].target = new
+      selection[id] = nil
+    end
+  end
+
+  local driver, passenger = car.get_driver(), car.get_passenger()
+  if driver then
+    car.set_driver(nil)
+    new.set_driver(driver)
+  end
+  if passenger then
+    car.set_passenger(nil)
+    new.set_passenger(passenger)
+  end
+  local viewers = {}
+  for _, player in pairs(game.connected_players) do
+    if player.opened == car then table.insert(viewers, player) end
+  end
+  car.destroy()
+  for _, player in pairs(viewers) do player.opened = new end
+  return new
+end
+
+-- A click on the weapon slot: puts the gun in the player's hand into the car, or takes
+-- out the one that is there. With a gun in both, they trade places.
+local function use_weapon_slot(player, mount)
+  local car, cursor = mount.car, player.cursor_stack
+  if not cursor then return end
+  local old, new = fitted_gun(car), nil
+  if cursor.valid_for_read then
+    for _, gun in pairs(GUNS) do
+      if gun.weapon == cursor.name then new = gun end
+    end
+    local problem = not new and "jet-car-gui.does-not-fit"
+      or not is_researched(car.force, new.technology) and "jet-car-gui.not-researched"
+    if problem then
+      player.create_local_flying_text{text = {problem}, create_at_cursor = true}
+      return
+    end
+  elseif not old then
+    return
+  end
+
+  -- The old gun's ammo does not fit the new one, so it goes back to the player.
+  if old and old ~= new then
+    detach_turret(mount, old, car)
+    local ammo = car.get_inventory(defines.inventory.car_ammo)[old.slot]
+    if ammo.valid_for_read then
+      give(player, ammo)
+      ammo.clear()
+    end
+  end
+  local swapped = swap(car, version_with(car, new))
+  if fitted_gun(swapped) ~= new then return end
+
+  local taken = old and {name = old.weapon, count = 1, quality = mount.weapon_quality or "normal"}
+  if new then
+    mount.weapon_quality = cursor.quality.name
+    cursor.count = cursor.count - 1
+  end
+  if taken then
+    if cursor.valid_for_read then give(player, taken) else cursor.set_stack(taken) end
+  end
+  if swapped == car then player.opened = car end -- same kind of gun: only redraw the panel
+end
+
+local function set_up_version(car)
+  car = swap(car, version_with(car, fitted_gun(car)))
+  if has_fusion_drive(car) then install_reactor(car.grid, car.quality) end
+  set_up(car)
+end
+
 local function set_up_all()
   storage.mounts = storage.mounts or {}
   storage.selections = storage.selections or {}
   storage.lent_colors = storage.lent_colors or {}
+  storage.reactor_takers = storage.reactor_takers or {}
   for _, surface in pairs(game.surfaces) do
     for _, car in pairs(surface.find_entities_filtered{type = "car"}) do
-      if is_jet_car(car) then set_up(car) end
+      if is_jet_car(car) then set_up_version(car) end
     end
   end
 end
@@ -509,11 +790,13 @@ script.on_init(set_up_all)
 script.on_configuration_changed(set_up_all)
 
 script.on_event(defines.events.on_research_finished, function(event)
-  if event.research.name == TECHNOLOGY then set_up_all() end
+  local name = event.research.name
+  if name == TARGETING_TECHNOLOGY or name == FUSION_TECHNOLOGY then set_up_all() end
 end)
 
 script.on_event(defines.events.on_tick, function(event)
   collect_colors()
+  take_back_reactors()
   for id, mount in pairs(storage.mounts) do
     local car = mount.car
     if not car.valid then
@@ -523,14 +806,17 @@ script.on_event(defines.events.on_tick, function(event)
       end
       storage.mounts[id] = nil
     else
+      mount.health = car.health
+      if (event.tick + id) % FUEL_CHECK_TICKS == 0 and has_fusion_drive(car) then run_on_fusion(car) end
+      if (event.tick + id) % STORM_ROLL_TICKS == 0 then charge_in_storm(mount) end
       if mount.route then follow_route(mount) end
       if mount.shadow.valid then animate(mount, event.tick) end
       local target
-      for slot, gun in pairs(GUNS) do
+      for _, gun in pairs(GUNS) do
         local turret = mount.turrets[gun.key]
         if turret and turret.valid then
           turret.teleport(car.position)
-          reload(car, turret, slot, gun)
+          reload(car, turret, gun)
           target = target or turret.shooting_target
         end
       end
@@ -543,25 +829,30 @@ local filters = {{filter = "type", type = "car"}}
 
 local function on_built(event)
   if not is_jet_car(event.entity) then return end
-  set_up(fit_trunk(event.entity))
+  set_up_version(event.entity)
 end
 script.on_event(defines.events.on_built_entity, on_built, filters)
 script.on_event(defines.events.on_robot_built_entity, on_built, filters)
 script.on_event(defines.events.script_raised_built, on_built, filters)
 script.on_event(defines.events.script_raised_revive, on_built, filters)
 
--- Picking the car up returns the turrets' ammo with it.
+-- Picking the car up returns the turrets' ammo and the gun in the weapon slot with it.
 local function on_mined(event)
   local id = event.entity.unit_number
   local mount = is_jet_car(event.entity) and storage.mounts[id]
   if not mount then return end
   for _, gun in pairs(GUNS) do detach_turret(mount, gun, event.buffer) end
+  local gun = fitted_gun(event.entity)
+  if gun then
+    event.buffer.insert{name = gun.weapon, count = 1, quality = mount.weapon_quality or "normal"}
+  end
   storage.mounts[id] = nil
 end
 script.on_event(defines.events.on_player_mined_entity, on_mined, filters)
 script.on_event(defines.events.on_robot_mined_entity, on_mined, filters)
 
--- The panel beside the car's own window: colour sliders, and a checkbox for each gun
+-- The panel beside the car's own window: the weapon slot, colour sliders, and a
+-- checkbox for each gun
 
 -- Car colours are half transparent; the preview bar should not be.
 local function solid(color)
@@ -593,6 +884,16 @@ script.on_event(defines.events.on_gui_opened, function(event)
     }
   }
 
+  local fitted = fitted_gun(car)
+  panel.add{type = "label", caption = {"jet-car-gui.weapon"}, style = "caption_label"}
+  panel.add{
+    type = "sprite-button",
+    name = WEAPON_SLOT,
+    style = "slot_button",
+    sprite = fitted and "item/" .. fitted.weapon or "utility/empty_gun_slot",
+    tooltip = {"jet-car-gui.weapon-tooltip"}
+  }
+
   panel.add{type = "label", caption = {"jet-car-gui.color"}, style = "caption_label"}
   local swatch = panel.add{type = "progressbar", name = SWATCH, value = 1}
   swatch.style.color = solid(mount.color)
@@ -608,10 +909,10 @@ script.on_event(defines.events.on_gui_opened, function(event)
     }
   end
 
-  if not is_researched(car.force) then return end
+  if not is_researched(car.force, TARGETING_TECHNOLOGY) then return end
   panel.add{type = "label", caption = {"jet-car-gui.auto-fire"}, style = "caption_label"}
-  for slot, gun in pairs(GUNS) do
-    if has_gun(car, slot) then
+  for _, gun in pairs(GUNS) do
+    if has_gun(car, gun) then
       panel.add{
         type = "checkbox",
         name = PANEL .. "-" .. gun.key,
@@ -621,6 +922,12 @@ script.on_event(defines.events.on_gui_opened, function(event)
       }
     end
   end
+end)
+
+script.on_event(defines.events.on_gui_click, function(event)
+  if event.element.name ~= WEAPON_SLOT then return end
+  local mount = opened_mount(event.player_index)
+  if mount then use_weapon_slot(game.get_player(event.player_index), mount) end
 end)
 
 script.on_event(defines.events.on_gui_value_changed, function(event)
