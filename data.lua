@@ -17,6 +17,7 @@ car.name = "jet-car"
 car.minable.result = "jet-car"
 car.equipment_grid = grid.name
 car.max_health = 1000 -- the game adds 30% per quality level
+car.inventory_size = 40
 -- Same mask a character has while flying in mech armor: collides with nothing.
 car.collision_mask = table.deepcopy(character.flying_collision_mask or collision_masks["character/flying"])
 car.terrain_friction_modifier = 0 -- ground type does not change speed
@@ -149,7 +150,7 @@ data:extend({
 
 -- Versions of the car. Its guns and trunk size are fixed in its prototype, so there is a
 -- hidden car for each combination, named in this order:
---   jet-car [-railgun or -tesla] [-quality]
+--   jet-car [-railgun or -tesla] [-quality] [-with-quality of the gun, if better]
 -- control.lua swaps in the right one. All of them look and are called the same.
 
 data:extend({grid, car, item, recipe, technology})
@@ -169,14 +170,43 @@ local function add_version(name, gun, inventory_size)
   data:extend({version})
 end
 
+-- A car's guns get longer range from the car's quality. This is the gun for one that was
+-- fitted at a better quality than the car's: it adds the rest of that gun's range.
+local function range_multiplier(quality)
+  return quality.range_multiplier or math.min(1 + 0.1 * quality.level, 3)
+end
+
+local function better_gun(gun_name, car_quality, gun_quality)
+  local gun = table.deepcopy(data.raw["gun"][gun_name])
+  gun.name = "jet-car-" .. gun_name .. "-" .. car_quality.name .. "-" .. gun_quality.name
+  gun.localised_name = {"item-name." .. gun_name}
+  gun.hidden = true
+  gun.auto_recycle = false
+  gun.attack_parameters.range =
+    gun.attack_parameters.range * range_multiplier(gun_quality) / range_multiplier(car_quality)
+  data:extend({gun})
+  return gun.name
+end
+
+local qualities = {data.raw["quality"]["normal"]}
+for _, quality in pairs(data.raw["quality"]) do
+  if quality.level > 0 then table.insert(qualities, quality) end
+end
+
 for suffix, gun in pairs({[""] = false, ["-railgun"] = "railgun", ["-tesla"] = "teslagun"}) do
-  local name = "jet-car" .. suffix
-  if gun then add_version(name, gun, car.inventory_size) end
-  -- The trunk grows like a chest's: 30% per quality level.
-  for _, quality in pairs(data.raw["quality"]) do
+  for _, quality in pairs(qualities) do
+    local name, inventory_size = "jet-car" .. suffix, car.inventory_size
     if quality.level > 0 then
+      -- The trunk grows like a chest's: 30% per quality level.
       local multiplier = quality.inventory_size_multiplier or quality.default_multiplier or 1 + 0.3 * quality.level
-      add_version(name .. "-" .. quality.name, gun, math.floor(car.inventory_size * multiplier))
+      name = name .. "-" .. quality.name
+      inventory_size = math.floor(inventory_size * multiplier)
+    end
+    if name ~= "jet-car" then add_version(name, gun, inventory_size) end
+    for _, better in pairs(gun and qualities or {}) do
+      if better.level > quality.level then
+        add_version(name .. "-with-" .. better.name, better_gun(gun, quality, better), inventory_size)
+      end
     end
   end
 end
@@ -303,9 +333,9 @@ tesla_turret.attack_parameters = table.deepcopy(data.raw["gun"]["teslagun"].atta
 
 data:extend({turret, railgun_turret, railgun_round, tesla_turret})
 
--- Remote control: the game's own spidertron remote, which control.lua also answers for
--- jet cars. Its button normally waits for the spidertron research, so this adds one
--- that comes with the jet car's. The custom inputs report the remote's mouse buttons.
+-- Remote control: control.lua answers the game's own spidertron remote for jet cars, and a
+-- jet car remote that can also be kept in the inventory and hotbar, which the other only
+-- can once it is linked to spidertrons. The custom inputs report their mouse buttons.
 local spidertron_remote = data.raw["spidertron-remote"]["spidertron-remote"]
 
 local remote_technology = {
@@ -321,8 +351,36 @@ local remote_technology = {
 }
 remote_technology.unit.count = 500
 
+local function selection(mode)
+  return {
+    border_color = mode.border_color,
+    cursor_box_type = mode.cursor_box_type,
+    mode = {"any-entity", "same-force"},
+    entity_type_filters = {"car"}
+  }
+end
+
+local remote = {
+  type = "selection-tool",
+  name = "jet-car-remote",
+  icons = {
+    {icon = spidertron_remote.icon},
+    {icon = item.icon, scale = 0.25, shift = {8, 8}}
+  },
+  flags = {"not-stackable", "excluded-from-character-lift-weight"},
+  auto_recycle = false,
+  subgroup = spidertron_remote.subgroup,
+  order = "z[jet-car-remote]",
+  stack_size = 1,
+  select = selection(spidertron_remote.select),
+  alt_select = selection(spidertron_remote.alt_select)
+}
+
 local shortcut = table.deepcopy(data.raw["shortcut"]["give-spidertron-remote"])
 shortcut.name = "jet-car-remote"
+shortcut.action = "lua" -- control.lua hands out the remote
+shortcut.item_to_spawn = nil
+shortcut.associated_control_input = nil
 shortcut.localised_name = {"shortcut-name.jet-car-remote"}
 shortcut.technology_to_unlock = "jet-car-remote"
 shortcut.icon = GRAPHICS .. "shortcut-56.png"
@@ -335,7 +393,7 @@ local function mouse_button(name, control)
 end
 
 data:extend({
-  remote_technology, shortcut,
+  remote_technology, remote, shortcut,
   mouse_button("jet-car-select", "select-for-blueprint"),
   mouse_button("jet-car-send", "use-item"),
   mouse_button("jet-car-send-next", "alternative-use-item")

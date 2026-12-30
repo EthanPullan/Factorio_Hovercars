@@ -97,7 +97,8 @@ local SPEED_PER_TUNING = 0.035 -- extra top speed for each level of that researc
 
 local DEFAULT_COLOR = {r = 1, g = 0.55, b = 0.1, a = 0.5}
 
-local REMOTE = "spidertron-remote"
+local JET_REMOTE = "jet-car-remote"
+local REMOTES = {["spidertron-remote"] = true, [JET_REMOTE] = true}
 local REMOTE_TECHNOLOGY = "jet-car-remote"
 local SELECTION_COLOR = {r = 0.28, g = 1, b = 0.29} -- the remote's own green
 local CALL_SPEED = 0.6 -- tiles per tick, about 130 km/h
@@ -142,6 +143,13 @@ local function fitted_gun(car)
   for _, gun in pairs(GUNS) do
     if gun.weapon and has_gun(car, gun) then return gun end
   end
+end
+
+-- The quality a car's gun works at: the car's, or its own if that is better.
+local function gun_quality(mount, gun)
+  local quality = mount.car.quality
+  local own = gun.weapon and prototypes.quality[mount.weapon_quality or "normal"]
+  return own and own.level > quality.level and own or quality
 end
 
 -- What does not fit in the inventory lands on the ground.
@@ -205,11 +213,13 @@ local function update_turret(mount, gun)
     return
   end
 
+  local quality = gun_quality(mount, gun)
+  if turret and turret.valid and turret.quality.name ~= quality.name then turret.destroy() end
   if turret and turret.valid then
     turret.teleport(car.position)
   else
     turret = car.surface.create_entity{
-      name = gun.turret, position = car.position, force = car.force, quality = car.quality
+      name = gun.turret, position = car.position, force = car.force, quality = quality
     }
     if not turret then return end
     turret.destructible = false
@@ -583,7 +593,7 @@ end
 
 local function holds_remote(player)
   local stack = player.cursor_stack
-  return stack and stack.valid_for_read and stack.name == REMOTE
+  return stack and stack.valid_for_read and REMOTES[stack.name]
     and player.force.technologies[REMOTE_TECHNOLOGY].researched
 end
 
@@ -612,6 +622,20 @@ local function select_cars(player, surface, area)
   end
 end
 
+-- The jet car remote's button: takes the one in the inventory, or else gives a new one.
+script.on_event(defines.events.on_lua_shortcut, function(event)
+  if event.prototype_name ~= JET_REMOTE then return end
+  local player = game.get_player(event.player_index)
+  if not player.cursor_stack or not player.clear_cursor() then return end
+  local inventory = player.get_main_inventory()
+  local kept = inventory and inventory.find_item_stack(JET_REMOTE)
+  if kept then
+    player.cursor_stack.swap_stack(kept)
+  else
+    player.cursor_stack.set_stack{name = JET_REMOTE}
+  end
+end)
+
 -- Pressing the button starts a new selection, with the car under the cursor if there
 -- is one. Letting go adds the cars in the dragged area.
 script.on_event("jet-car-select", function(event)
@@ -626,7 +650,7 @@ script.on_event({
   defines.events.on_player_selected_area, defines.events.on_player_alt_selected_area
 }, function(event)
   local player = game.get_player(event.player_index)
-  if event.item == REMOTE and holds_remote(player) then
+  if REMOTES[event.item] and holds_remote(player) then
     select_cars(player, event.surface, event.area)
   end
 end)
@@ -703,12 +727,14 @@ end
 
 -- Swapping cars
 
--- The version of this car that carries this gun, with a trunk that fits its quality (see
--- data.lua).
-local function version_with(car, gun)
+-- The version of this car that carries this gun, with a trunk that fits its quality, and
+-- with more range for a gun of better quality than the car (see data.lua).
+local function version_with(car, gun, weapon_quality)
   local name = gun and "jet-car-" .. gun.key or "jet-car"
   local bigger = name .. "-" .. car.quality.name
-  return prototypes.entity[bigger] and bigger or name
+  if prototypes.entity[bigger] then name = bigger end
+  local better = name .. "-with-" .. (weapon_quality or "normal")
+  return prototypes.entity[better] and better or name
 end
 
 local function move_contents(from, to)
@@ -831,14 +857,16 @@ local function use_weapon_slot(player, mount)
       ammo.clear()
     end
   end
-  local swapped = swap(car, version_with(car, new))
-  if fitted_gun(swapped) ~= new then return end
-
-  local taken = old and {name = old.weapon, count = 1, quality = mount.weapon_quality or "normal"}
-  if new then
-    mount.weapon_quality = cursor.quality.name
-    cursor.count = cursor.count - 1
+  local old_quality = mount.weapon_quality
+  mount.weapon_quality = new and cursor.quality.name
+  local swapped = swap(car, version_with(car, new, mount.weapon_quality))
+  if fitted_gun(swapped) ~= new then
+    mount.weapon_quality = old_quality
+    return
   end
+
+  local taken = old and {name = old.weapon, count = 1, quality = old_quality or "normal"}
+  if new then cursor.count = cursor.count - 1 end
   if taken then
     if cursor.valid_for_read then give(player, taken) else cursor.set_stack(taken) end
   end
@@ -846,7 +874,8 @@ local function use_weapon_slot(player, mount)
 end
 
 local function set_up_version(car)
-  set_up(swap(car, version_with(car, fitted_gun(car))))
+  local mount = storage.mounts[car.unit_number]
+  set_up(swap(car, version_with(car, fitted_gun(car), mount and mount.weapon_quality)))
 end
 
 local function set_up_all()
@@ -965,6 +994,7 @@ script.on_event(defines.events.on_gui_opened, function(event)
     name = WEAPON_SLOT,
     style = "slot_button",
     sprite = fitted and "item/" .. fitted.weapon or "utility/empty_gun_slot",
+    quality = fitted and (mount.weapon_quality or "normal") or nil,
     tooltip = {"jet-car-gui.weapon-tooltip"}
   }
 

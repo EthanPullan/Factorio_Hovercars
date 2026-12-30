@@ -13,10 +13,10 @@ Needs Factorio 2.1 and Space Age.
 
 - **Flies like mech armor:** over water, lava, cliffs, trees and buildings.
 - **Lands when it stops:** the wheels fold flat in flight and come down over clear ground.
-- **Carries a lot:** 80 slots, a 6x6 equipment grid and 1000 health.
+- **Carries cargo:** 40 slots, a 6x6 equipment grid and 1000 health.
 - **Gets better with quality:** more speed, inventory, health, weapon range and equipment space.
 - **Has its own colour:** set it in the car's window. It stays, whoever drives.
-- **Takes a second gun:** fit a railgun or tesla gun next to the machine gun.
+- **Takes a second gun:** fit a railgun or tesla gun next to the machine gun. A gun of better quality than the car keeps its longer range.
 - **Reloads itself:** its guns refill from the ammo in the trunk.
 
 The recipe is mech armor's ingredients plus a car.
@@ -26,7 +26,7 @@ The recipe is mech armor's ingredients plus a car.
 | Research | What it adds | Also needs | Units |
 |---|---|---|---:|
 | **Jet car** | The car itself | Mech armor, automobilism | 1000 |
-| **Remote control** | The spidertron remote sends jet cars too | | 500 |
+| **Remote control** | A remote sends jet cars to a spot; the spidertron remote does too | | 500 |
 | **Railgun** | A railgun fits in the weapon slot | Railgun | 1000 |
 | **Tesla gun** | A tesla gun fits in the weapon slot | Tesla weapons | 1000 |
 | **Autonomous targeting** | The guns fire on their own, with a checkbox for each | Spidertron | 2000 |

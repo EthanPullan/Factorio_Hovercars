@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.7
+Date: 2026-12-30
+  Changes:
+    - A railgun or tesla gun of better quality than the car keeps its own range, whether you aim it or it fires on its own. The weapon slot shows its quality.
+    - Jet cars have their own remote, which can be kept in the inventory and hotbar. The spidertron remote still works on them.
+    - The trunk has 40 slots at normal quality instead of 80. Empty a fuller car before updating, as what no longer fits may be lost.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.6
 Date: 2026-12-30
   Changes:
