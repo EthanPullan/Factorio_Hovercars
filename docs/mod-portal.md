@@ -7,7 +7,7 @@ Text to paste when publishing on https://mods.factorio.com.
 - **Category:** Content
 - **Tags:** Transportation, Combat
 - **License:** MIT for the code. The description below says that the graphics are not covered.
-- **Source:** https://github.com/EthanPullan/Factorio_Hovercars
+- **Source:** https://github.com/EthanPullan/jet-cars
 
 ## Summary
 
