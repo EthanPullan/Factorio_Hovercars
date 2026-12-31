@@ -1,0 +1,158 @@
+---------------------------------------------------------------------------------------------------
+Version: 0.9.12
+Date: 2026-12-30
+  Changes:
+    - The spidertron remote now treats jet cars as spidertrons: same green brackets, counted in the selection, kept in the inventory and hotbar, and they can follow a player or vehicle.
+    - Removed the separate jet car remote. Any you have disappear.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.11
+Date: 2026-12-30
+  Changes:
+    - Fuel put on top of the fusion reactor burns first, at its own speed. The reactor comes back when the slot is empty.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.10
+Date: 2026-12-30
+  Graphics:
+    - Smaller exhausts, the long ones most of all.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.9
+Date: 2026-12-30
+  Graphics:
+    - The jet's exhaust depends on the fuel being burned. Fuels from other mods get a default flame, in the fuel's own glow colour if it has one.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.8
+Date: 2026-12-30
+  Graphics:
+    - A fitted railgun or tesla gun shows its quality on the gun symbol above the ammo slot.
+  Changes:
+    - The jet car's engine tuning bonus shows next to the Bonuses window.
+    - The jet car remote is set up like the game's blueprint, so that it can go in the hotbar.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.7
+Date: 2026-12-30
+  Changes:
+    - A railgun or tesla gun of better quality than the car keeps its own range, whether you aim it or it fires on its own. The weapon slot shows its quality.
+    - Jet cars have their own remote, which can be kept in the inventory and hotbar. The spidertron remote still works on them.
+    - The trunk has 40 slots at normal quality instead of 80. Empty a fuller car before updating, as what no longer fits may be lost.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.6
+Date: 2026-12-30
+  Changes:
+    - Auto retreat goes to the planet's spawn point when the car has no home on that planet.
+    - Auto retreat waits a minute after a retreat before the next one, and does nothing within 20 tiles of home.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.5
+Date: 2026-12-30
+  Features:
+    - Added engine tuning, an endless research that makes every jet car 3.5% faster with each level. Each level costs twice as much as the last.
+    - Added auto retreat research. Set a home spot in the car's window, and the car flies there when a hit leaves it below 25% health with nobody in it.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.4
+Date: 2026-12-30
+  Changes:
+    - The jet car's guns reload from matching ammo in its trunk, both when you fire and when they fire on their own.
+    - Removed the old railgun jet car item, which still showed up beside the jet car in menus. Any left in a save become normal jet cars without a railgun. Placed cars keep theirs.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.3
+Date: 2026-12-30
+  Bugfixes:
+    - Fixed a crash when putting a gun in the weapon slot, or when placing a jet car of higher quality.
+    - A jet car without ammo no longer flashes a red warning under the car.
+    - The ammo slot shows all the ammo in the car. Two magazines used to go missing from it while automatic fire was on.
+    - Equipment that robots still have to deliver stays planned when the weapon changes.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.2
+Date: 2026-12-30
+  Graphics:
+    - The jet car's remote button has its own picture, so it no longer looks like the spidertron's.
+    - Each upgrade's research shows a picture beside its effect.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.1
+Date: 2026-12-30
+  Bugfixes:
+    - Fixed the missing "icon" error for the fusion drive research when loading the game.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.0
+Date: 2026-12-30
+  Changes:
+    - The fusion drive now puts a fixed reactor in the fuel slot, which never runs out and is as fast as the best fuel at the best quality. The equipment grid is back to its normal size, without a reactor in it.
+---------------------------------------------------------------------------------------------------
+Version: 0.8.1
+Date: 2026-12-30
+  Changes:
+    - The fusion drive's reactor sits in its own bay beside the normal equipment grid, instead of inside a 7x7 grid. The bay fits every quality level, and the equipment area grows with quality as before.
+---------------------------------------------------------------------------------------------------
+Version: 0.8.0
+Date: 2026-12-30
+  Features:
+    - The jet car has a weapon slot in its window. Put a railgun in it once the jet car railgun is researched, instead of crafting a second car. Existing railgun jet cars keep their railgun and give it back when picked up.
+    - Added research to fit a tesla gun in the weapon slot, with its own automatic fire checkbox.
+    - Added storm charging research. Jet cars on Fulgora have a chance to charge the batteries in their grid during a storm.
+    - Added tungsten plating research, which stops 60% of the physical damage jet cars take.
+    - Added fusion drive research. Every jet car gets a 7x7 equipment grid with a fixed fusion reactor, and needs no fuel.
+---------------------------------------------------------------------------------------------------
+Version: 0.7.2
+Date: 2026-12-30
+  Bugfixes:
+    - The jet's flame, the wheels and the shadow line up with the car when it travels diagonally.
+---------------------------------------------------------------------------------------------------
+Version: 0.7.1
+Date: 2026-12-30
+  Bugfixes:
+    - Fixed "Too many animation frames" when loading the game.
+---------------------------------------------------------------------------------------------------
+Version: 0.7.0
+Date: 2026-12-30
+  Features:
+    - The spidertron remote now controls jet cars, after its own research (500 units). Drag over cars to select them, send them to a spot, and queue more spots with the same controls as for spidertrons. This replaces the jet car remote.
+  Graphics:
+    - The jet car has its own look, with a jet, and wheels that fold flat in flight and come down on landing. The hull and wheels take the car's colour.
+    - New icon and research picture.
+---------------------------------------------------------------------------------------------------
+Version: 0.6.0
+Date: 2026-12-30
+  Features:
+    - Set a colour for each jet car in its window. The car keeps it whoever drives.
+  Changes:
+    - While you ride in a jet car, your own player colour matches the car. It changes back when you get out.
+---------------------------------------------------------------------------------------------------
+Version: 0.5.1
+Date: 2026-12-30
+  Bugfixes:
+    - Higher quality jet cars keep their colour and gunner setting when picked up and placed again.
+---------------------------------------------------------------------------------------------------
+Version: 0.5.0
+Date: 2026-12-30
+  Features:
+    - Renamed the hover car to jet car, and the mod to Jet Car. Existing cars, items and research carry over.
+    - Added the jet car remote, which calls an empty jet car to you.
+  Balancing:
+    - Jet cars have 1000 health instead of 450, before quality.
+    - The railgun jet car now has its own research.
+  Graphics:
+    - Autonomous targeting research has its own picture.
+---------------------------------------------------------------------------------------------------
+Version: 0.4.0
+Date: 2026-12-30
+  Features:
+    - Autonomous targeting can now also fire the railgun, with one checkbox per gun. The machine gun starts on and the railgun starts off.
+---------------------------------------------------------------------------------------------------
+Version: 0.3.0
+Date: 2026-12-30
+  Features:
+    - Hover cars land when they stop over clear ground and take off when they move.
+---------------------------------------------------------------------------------------------------
+Version: 0.2.0
+Date: 2026-12-30
+  Features:
+    - Added the railgun hover car, built from a hover car and a railgun and unlocked by railgun research.
+    - Added autonomous targeting research. Once researched, hover cars shoot nearby enemies on their own with the bullets in their machine gun slot. A checkbox beside the car's window turns this off.
+    - Higher quality hover cars are faster (10% per level) and have more inventory (30% per level).
+  Balancing:
+    - Hover car research now costs 1000 of each science pack instead of 5000.
+    - Hover car has 25% more drag and 40% stronger brakes.
+---------------------------------------------------------------------------------------------------
+Version: 0.1.0
+Date: 2026-12-30
+  Features:
+    - Added the hover car, its recipe and its technology.

@@ -1,0 +1,28 @@
+{
+  "entity":
+  [
+    ["jet-car-fusion", "jet-car"],
+    ["jet-car-fusion-uncommon", "jet-car-uncommon"],
+    ["jet-car-fusion-rare", "jet-car-rare"],
+    ["jet-car-fusion-epic", "jet-car-epic"],
+    ["jet-car-fusion-legendary", "jet-car-legendary"],
+    ["jet-car-fusion-railgun", "jet-car-railgun"],
+    ["jet-car-fusion-railgun-uncommon", "jet-car-railgun-uncommon"],
+    ["jet-car-fusion-railgun-rare", "jet-car-railgun-rare"],
+    ["jet-car-fusion-railgun-epic", "jet-car-railgun-epic"],
+    ["jet-car-fusion-railgun-legendary", "jet-car-railgun-legendary"],
+    ["jet-car-fusion-tesla", "jet-car-tesla"],
+    ["jet-car-fusion-tesla-uncommon", "jet-car-tesla-uncommon"],
+    ["jet-car-fusion-tesla-rare", "jet-car-tesla-rare"],
+    ["jet-car-fusion-tesla-epic", "jet-car-tesla-epic"],
+    ["jet-car-fusion-tesla-legendary", "jet-car-tesla-legendary"]
+  ],
+  "item":
+  [
+    ["jet-car-fusion", "jet-car"]
+  ],
+  "equipment-grid":
+  [
+    ["jet-car-fusion-equipment-grid", "jet-car-equipment-grid"]
+  ]
+}

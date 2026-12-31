@@ -1,0 +1,10 @@
+{
+  "name": "jet-car",
+  "version": "0.9.12",
+  "title": "Jet Car",
+  "author": "EthanPullan",
+  "homepage": "https://github.com/EthanPullan/Factorio_Hovercars",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1", "space-age >= 2.1"],
+  "description": "A flying car for the late game, unlocked after mech armor. Crosses water, cliffs and buildings, lands when you stop, and takes a railgun or tesla gun."
+}

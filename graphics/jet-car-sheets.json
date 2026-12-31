@@ -1,0 +1,176 @@
+{
+ "hull": {
+  "width": 211,
+  "height": 175,
+  "columns": 8,
+  "frames": 64,
+  "scale": 0.5,
+  "shift_px": [
+   2.25,
+   -8.75
+  ],
+  "files": [
+   [
+    "jet-car-hull.png",
+    1688,
+    1400,
+    8
+   ]
+  ]
+ },
+ "hull-mask": {
+  "width": 186,
+  "height": 148,
+  "columns": 8,
+  "frames": 64,
+  "scale": 0.5,
+  "shift_px": [
+   2.0,
+   -2.0
+  ],
+  "files": [
+   [
+    "jet-car-hull-mask.png",
+    1488,
+    1184,
+    8
+   ]
+  ]
+ },
+ "gear": {
+  "width": 229,
+  "height": 179,
+  "columns": 8,
+  "frames": 512,
+  "scale": 0.5,
+  "shift_px": [
+   2.25,
+   -4.25
+  ],
+  "files": [
+   [
+    "jet-car-gear-1.png",
+    1832,
+    5728,
+    32
+   ],
+   [
+    "jet-car-gear-2.png",
+    1832,
+    5728,
+    32
+   ]
+  ]
+ },
+ "gear-mask": {
+  "width": 225,
+  "height": 173,
+  "columns": 8,
+  "frames": 512,
+  "scale": 0.5,
+  "shift_px": [
+   2.25,
+   -4.25
+  ],
+  "files": [
+   [
+    "jet-car-gear-mask-1.png",
+    1800,
+    5536,
+    32
+   ],
+   [
+    "jet-car-gear-mask-2.png",
+    1800,
+    5536,
+    32
+   ]
+  ]
+ },
+ "rings": {
+  "width": 195,
+  "height": 139,
+  "columns": 8,
+  "frames": 64,
+  "scale": 0.5,
+  "shift_px": [
+   2.25,
+   -7.25
+  ],
+  "files": [
+   [
+    "jet-car-rings.png",
+    1560,
+    1112,
+    8
+   ]
+  ]
+ },
+ "exhaust": {
+  "width": 128,
+  "height": 320,
+  "columns": 8,
+  "frames": 16,
+  "scale": 0.5,
+  "shift_px": [
+   0.0,
+   0.0
+  ],
+  "nozzle_px": [
+   64,
+   296
+  ],
+  "looks": {
+   "smoky": [
+    [
+     "jet-car-smoke-smoky.png",
+     "normal"
+    ],
+    [
+     "jet-car-flame-smoky.png",
+     "additive"
+    ]
+   ],
+   "organic": [
+    [
+     "jet-car-smoke-organic.png",
+     "normal"
+    ],
+    [
+     "jet-car-flame-organic.png",
+     "additive"
+    ]
+   ],
+   "solid": [
+    [
+     "jet-car-flame-solid.png",
+     "additive"
+    ]
+   ],
+   "rocket": [
+    [
+     "jet-car-flame-rocket.png",
+     "additive"
+    ]
+   ],
+   "nuclear": [
+    [
+     "jet-car-flame-nuclear.png",
+     "additive"
+    ]
+   ],
+   "fusion": [
+    [
+     "jet-car-flame-fusion.png",
+     "additive"
+    ]
+   ],
+   "default": [
+    [
+     "jet-car-flame-default.png",
+     "additive"
+    ]
+   ]
+  }
+ }
+}
