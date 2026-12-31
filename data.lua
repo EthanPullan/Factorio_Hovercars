@@ -258,7 +258,7 @@ add_versions(car)
 local tank = table.deepcopy(data.raw["car"]["tank"])
 make_flying(tank, "jet-tank")
 tank.max_health = 4000
-tank.inventory_size = 80
+tank.inventory_size = 20
 tank.equipment_grid = "spidertron-equipment-grid"
 tank.consumption = "1500kW" -- about 75 km/h on coal
 tank.friction_force = tank.friction_force * 1.25
@@ -370,7 +370,7 @@ data:extend({
 })
 
 -- One version for each set of added weapons and each quality, named in this order:
---   jet-tank-version [-railgun] [-tesla] [-artillery] [-quality]
+--   jet-tank-flying [-railgun] [-tesla] [-artillery] [-quality]
 -- A gun with a quality of its own would need far too many more, so on the jet tank that
 -- only counts for automatic targeting.
 local added_guns = {
@@ -381,22 +381,31 @@ local added_guns = {
 local flying_tank = table.deepcopy(tank)
 flying_tank.animation = nil
 flying_tank.light_animation = nil
-for set = 0, 2 ^ #added_guns - 1 do
-  local suffix, guns = "", {}
-  for index, added in ipairs(added_guns) do
-    if math.floor(set / 2 ^ (index - 1)) % 2 == 1 then
-      suffix = suffix .. "-" .. added.key
-      table.insert(guns, added.gun)
+local function add_tank_versions(prefix, vehicle)
+  for set = 0, 2 ^ #added_guns - 1 do
+    local suffix, guns = "", {}
+    for index, added in ipairs(added_guns) do
+      if math.floor(set / 2 ^ (index - 1)) % 2 == 1 then
+        suffix = suffix .. "-" .. added.key
+        table.insert(guns, added.gun)
+      end
+    end
+    for _, quality in pairs(qualities) do
+      local name = prefix .. suffix
+      if quality.level > 0 then name = name .. "-" .. quality.name end
+      add_version(vehicle, name, guns, trunk_size(vehicle, quality))
+      -- Artillery costs no gun, so this one can be in a blueprint.
+      if suffix == "-artillery" then data.raw["car"][name].flags = tank.flags end
     end
   end
-  for _, quality in pairs(qualities) do
-    local name = "jet-tank-version" .. suffix
-    if quality.level > 0 then name = name .. "-" .. quality.name end
-    add_version(flying_tank, name, guns, trunk_size(tank, quality))
-    -- Artillery costs no gun, so this one can be in a blueprint.
-    if suffix == "-artillery" then data.raw["car"][name].flags = tank.flags end
-  end
 end
+add_tank_versions("jet-tank-flying", flying_tank)
+
+-- Tanks from versions 0.10 and 0.11 had 80 slots. The game deletes what no longer fits when a
+-- trunk gets smaller, so these stay as they were until control.lua has swapped them.
+local old_tank = table.deepcopy(flying_tank)
+old_tank.inventory_size = 80
+add_tank_versions("jet-tank-version", old_tank)
 
 -- Research. Each add-on works on every jet vehicle once researched; control.lua checks for it.
 

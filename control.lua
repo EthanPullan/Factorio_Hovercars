@@ -24,6 +24,11 @@
 -- waits for it, as the gun has a warmup (see data.lua). The script draws the gun, and the
 -- recoil, flash, smoke and dust of each shot.
 --
+-- Siege mode. A parked jet tank raises small walls. Once they are up it takes less damage, its
+-- shields charge faster, and it slowly explores the map in its artillery's range. Artillery fires
+-- at bases that are not on the map yet, but not where the game has made no land so far. Siege
+-- mode ends when the tank takes off.
+--
 -- Remote. The game's spidertron remote only works on spidertrons, so each car has a
 -- hidden one, its pilot, in the same place. The remote selects the pilot and sets its
 -- destinations, and this script flies the car there. Cars fly over everything, so a
@@ -45,7 +50,7 @@ local CHECK_TICKS = 10 -- how often to reload, and to look for new fuel and engi
 -- `weapon` is the item that adds the gun in weapon slot `fit`, once `technology` is
 -- researched, if it needs any. The turret fires `round` in place of `item`, or a round named
 -- after the ammo with `round_prefix` (see data.lua). A gun with `unlocked_by` is on every
--- vehicle once that is researched. `parked` guns only fire while the vehicle is on the
+-- vehicle once that is researched; `gun` is its prototype. `parked` guns only fire while the vehicle is on the
 -- ground. `auto` is the checkbox's starting state. `icon` is for guns that can't be taken out.
 local CAR_GUNS = {
   {key = "machine-gun", category = "bullet", icon = "vehicle-machine-gun", turret = "jet-car-turret", auto = true},
@@ -93,7 +98,7 @@ local TANK_GUNS = {
   },
   {
     key = "artillery", category = "artillery-shell", icon = "artillery-turret", unlocked_by = "jet-tank-artillery",
-    turret = "jet-tank-artillery-turret", parked = true,
+    gun = "jet-tank-artillery", turret = "jet-tank-artillery-turret", parked = true,
     auto = false
   }
 }
@@ -102,6 +107,7 @@ local TANK_GUNS = {
 --   guns: as above
 --   shadow: tiles between the landed shadow and the one in flight
 --   gun_shadow: the animation of the gun's shadow, if it has one of its own
+--   siege: whether it has a siege mode when parked
 --   version: what the names of the versions with added guns or quality start with
 --   pilot: the hidden spidertron for the remote
 --   ground: the vehicle that must fit where this one lands
@@ -128,8 +134,9 @@ local KINDS = {
     name = "jet-tank",
     guns = TANK_GUNS,
     shadow = {x = 0.6, y = 0.9},
+    siege = true,
     gun_shadow = "jet-tank-gun-shadow",
-    version = "jet-tank-version",
+    version = "jet-tank-flying",
     pilot = "jet-tank-pilot",
     ground = "tank",
     parts = {gear = "-body-", gear_mask = "-body-mask-"},
@@ -212,10 +219,17 @@ local SHOT_EFFECTS = {
     back = 0.55, center = 1.375
   }
 }
+-- Siege mode, for vehicles with `siege` in KINDS
+local SIEGE_TICKS = 30 -- time to raise the walls once parked
+local SIEGE_HARDENING = 0.25 -- share of any damage it stops, after armor and plating
+local SIEGE_SHIELDS = 1 -- extra shield charge, compared to what the shields gain by themselves
+local SCOUT_TICKS = 20 -- ticks for each chunk of map
 local HINT_TICKS = 60 -- how often at most to say that a gun needs a parked vehicle
 local SPEED_PER_LEVEL = 0.1 -- extra top speed for each quality level
 local TUNING_TECHNOLOGY = "jet-car-engine-tuning"
 local SPEED_PER_TUNING = 0.035 -- extra top speed for each level of that research
+
+local CHEST = "steel-chest" -- for what no longer fits in a smaller trunk
 
 local DEFAULT_COLOR = {r = 1, g = 0.55, b = 0.1, a = 0.5}
 
@@ -242,6 +256,8 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   risen (what the artillery gun does: `up` from 0 to 1, the ticks it was `needed` last and
 --   of the last `shot`, whether it was `parked`, `shells` on board, the gun to `reselect`,
 --   `aim` of its hidden turret, and its render objects `gun` and `shadow`),
+--   siege (how far up the walls are, 0 to 1), shields (piece of equipment -> its charge, in
+--   siege mode), scouted (chunks done around `scout_center`),
 --   artillery_leaves (tick by which the shell that its hidden turret took is on its way),
 --   next_hint (tick from which to say again that a gun needs a parked vehicle),
 --   next_retreat (tick from which it may again), last_health (as of the last tick),
@@ -989,6 +1005,85 @@ local function power_grid(car)
   end
 end
 
+-- Siege mode
+
+local function in_siege_mode(mount)
+  return mount.siege == 1
+end
+
+-- Gives each shield as much again as it gained by itself since the last time.
+local function boost_shields(mount)
+  local grid = mount.car.grid
+  if grid.max_shield == 0 then return end
+  local before, now = mount.shields or {}, {}
+  for _, equipment in pairs(grid.equipment) do
+    if equipment.type == "energy-shield-equipment" then
+      local id = equipment.position.x + 100 * equipment.position.y
+      local gained = before[id] and equipment.shield - before[id] or 0
+      if gained > 0 then
+        equipment.shield = math.min(equipment.max_shield, equipment.shield + gained * SIEGE_SHIELDS)
+      end
+      now[id] = equipment.shield
+    end
+  end
+  mount.shields = now
+end
+
+-- The nth chunk of a square spiral around the middle, from 0.
+local function spiral(n)
+  if n == 0 then return 0, 0 end
+  local ring = math.ceil((math.sqrt(n + 1) - 1) / 2)
+  local side = 2 * ring
+  local along = n - (side - 1) ^ 2
+  local edge, step = math.floor(along / side), along % side
+  if edge == 0 then return ring, step - ring end
+  if edge == 1 then return ring - step, ring end
+  if edge == 2 then return -ring, ring - step end
+  return step - ring, -ring
+end
+
+-- Explores the next chunk in the range of the artillery gun, from the inside out. When it is
+-- done it starts over, which keeps the map up to date.
+local function scout(mount, gun)
+  local car = mount.car
+  local x, y = math.floor(car.position.x / 32), math.floor(car.position.y / 32)
+  local center = mount.scout_center
+  if not center or center.x ~= x or center.y ~= y or center.surface ~= car.surface.index then
+    mount.scout_center = {x = x, y = y, surface = car.surface.index}
+    mount.scouted = 0
+  end
+  local range = prototypes.item[gun.gun].attack_parameters.range
+    * (1 + car.force.artillery_range_modifier) * gun_quality(mount, gun).range_multiplier
+  local radius = math.ceil(range / 32)
+  local dx, dy
+  repeat -- skip the corners of the square
+    dx, dy = spiral(mount.scouted)
+    mount.scouted = mount.scouted + 1
+  until dx * dx + dy * dy <= radius * radius
+  if mount.scouted >= (2 * radius + 1) ^ 2 then mount.scouted = 0 end
+  local left, top = (x + dx) * 32, (y + dy) * 32
+  if not car.surface.is_chunk_generated{x + dx, y + dy} then
+    car.surface.request_to_generate_chunks({left + 16, top + 16}, 0)
+  end
+  car.force.chart(car.surface, {{left, top}, {left + 31, top + 31}})
+end
+
+local function run_siege_mode(mount, tick)
+  if not is_parked(mount) then
+    mount.siege = 0
+    mount.shields = nil
+    return
+  end
+  mount.siege = math.min(1, (mount.siege or 0) + 1 / SIEGE_TICKS)
+  if not in_siege_mode(mount) then return end
+  local id = mount.car.unit_number
+  if (tick + id) % GRID_TICKS == 0 then boost_shields(mount) end
+  if (tick + id) % SCOUT_TICKS == 0 then
+    local gun = parked_gun(mount.car)
+    if gun then scout(mount, gun) end
+  end
+end
+
 -- Add-ons
 
 local function charge_in_storm(mount)
@@ -1011,18 +1106,22 @@ end
 script.on_event(defines.events.on_entity_damaged, function(event)
   local car = event.entity
   local mount = kind_of(car) and storage.mounts[car.unit_number]
-  if not mount or not is_researched(car.force, PLATING_TECHNOLOGY) then return end
+  if not mount then return end
+  local taken = 1 -- share of the damage that still counts
+  if event.damage_type.name == "physical" and is_researched(car.force, PLATING_TECHNOLOGY) then
+    taken = 1 - PLATING
+  end
+  if in_siege_mode(mount) then taken = taken * (1 - SIEGE_HARDENING) end
   local before = mount.health or event.final_health
-  -- Shields may have taken some of the damage, so go by the health that was lost.
-  local lost = event.final_health > 0 and before - event.final_health or event.final_damage_amount
-  lost = math.min(lost, event.final_damage_amount)
-  local health = (event.final_health > 0 and event.final_health + lost or before) - lost * (1 - PLATING)
-  if lost > 0 and health > event.final_health then car.health = health end
+  if taken < 1 then
+    -- Shields may have taken some of the damage, so go by the health that was lost.
+    local lost = event.final_health > 0 and before - event.final_health or event.final_damage_amount
+    lost = math.min(lost, event.final_damage_amount)
+    local health = (event.final_health > 0 and event.final_health + lost or before) - lost * taken
+    if lost > 0 and health > event.final_health then car.health = health end
+  end
   mount.health = car.health
-end, {
-  {filter = "type", type = "car"},
-  {filter = "damage-type", type = "physical", mode = "and"}
-})
+end, {{filter = "type", type = "car"}})
 
 -- Colour
 
@@ -1281,6 +1380,34 @@ local function copy_logistics(from, to)
   end
 end
 
+-- Moves what is left in a trunk to the other one, and what doesn't fit there to chests next
+-- to the car, or to the ground if there is no room for a chest.
+local function move_overflow(from, to)
+  local old, new = from.get_inventory(defines.inventory.car_trunk), to.get_inventory(defines.inventory.car_trunk)
+  local chest
+  for slot = #new + 1, #old do
+    local stack = old[slot]
+    if stack.valid_for_read then
+      local empty = new.find_empty_stack{name = stack.name, quality = stack.quality.name}
+      if empty then
+        empty.swap_stack(stack)
+      else
+        empty = chest and chest.get_inventory(defines.inventory.chest).find_empty_stack()
+        if not empty then
+          local position = to.surface.find_non_colliding_position(CHEST, to.position, 20, 1, true)
+          chest = position and to.surface.create_entity{name = CHEST, position = position, force = to.force}
+          empty = chest and chest.get_inventory(defines.inventory.chest).find_empty_stack()
+        end
+        if empty then
+          empty.swap_stack(stack)
+        else
+          to.surface.spill_item_stack{position = to.position, stack = stack}
+        end
+      end
+    end
+  end
+end
+
 local function move_contents(from, to)
   for _, inventory in pairs{
     defines.inventory.car_trunk, defines.inventory.car_trash
@@ -1294,6 +1421,8 @@ local function move_contents(from, to)
       if old[slot].valid_for_read then new[slot].swap_stack(old[slot]) end
     end
   end
+
+  move_overflow(from, to)
 
   -- Ammo goes with its gun, which may have moved to another slot. use_weapon_slot has
   -- already taken out what belongs to a gun that is leaving.
@@ -1537,6 +1666,7 @@ script.on_event(defines.events.on_tick, function(event)
         set_up_pilot(mount)
       end
       if mount.shadow.valid then animate(mount, event.tick) end
+      if kind_of(car).siege then run_siege_mode(mount, event.tick) end
       local target
       for _, gun in pairs(kind_of(car).guns) do
         if checking then reload(car, gun) end
