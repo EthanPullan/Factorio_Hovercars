@@ -31,8 +31,9 @@ def _frame(name, number):
     return _sheets[name].crop((column * WIDTH, row * HEIGHT, (column + 1) * WIDTH, (row + 1) * HEIGHT))
 
 
-def _turn(picture, direction, size, centre):
-    nozzle, along, _ = placement(direction)
+def _turn(picture, direction, size, centre, nozzle=None):
+    default, along, _ = placement(direction)
+    nozzle = nozzle or default
     length = math.hypot(*along)
     x = centre[0] + TILE * (nozzle[0] + along[0] * TO_CENTRE)
     y = centre[1] + TILE * (nozzle[1] + along[1] * TO_CENTRE)
@@ -43,14 +44,15 @@ def _turn(picture, direction, size, centre):
     return picture.transform(size, Image.AFFINE, inverse, Image.BICUBIC)
 
 
-def draw(canvas, look, number, direction, centre, tint=None):
-    """Draw smoke, then flame, on a float RGB array whose car centre is at `centre`."""
+def draw(canvas, look, number, direction, centre, tint=None, nozzle=None):
+    """Draw smoke, then flame, on a float RGB array whose car centre is at `centre`.
+    `nozzle` replaces the car's nozzle position, for the tank."""
     size = (canvas.shape[1], canvas.shape[0])
     smoke = _frame("smoke-" + look, number)
     if smoke:
-        s = np.asarray(_turn(smoke, direction, size, centre)).astype(np.float32) / 255
+        s = np.asarray(_turn(smoke, direction, size, centre, nozzle)).astype(np.float32) / 255
         canvas = canvas * (1 - s[..., 3:]) + s[..., :3] * s[..., 3:]
-    f = np.asarray(_turn(_frame("flame-" + look, number), direction, size, centre)).astype(np.float32) / 255
+    f = np.asarray(_turn(_frame("flame-" + look, number), direction, size, centre, nozzle)).astype(np.float32) / 255
     if look == "default":
         f = f * np.array((*(tint or DEFAULT_TINT), 1), np.float32)
     return np.clip(canvas + f[..., :3] * f[..., 3:], 0, 1)
