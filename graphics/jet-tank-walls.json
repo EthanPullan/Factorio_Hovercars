@@ -1,0 +1,24 @@
+{
+ "width": 261,
+ "height": 192,
+ "columns": 12,
+ "frames": 192,
+ "steps": 6,
+ "scale": 0.5,
+ "shift_px": [
+  0.25,
+  3.5
+ ],
+ "files": [
+  [
+   "jet-tank-walls-1.png",
+   3132,
+   3072
+  ],
+  [
+   "jet-tank-walls-2.png",
+   3132,
+   3072
+  ]
+ ]
+}
