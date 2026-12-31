@@ -26,12 +26,12 @@ A car with a jet on the back and mech armor's flight. Needs Space Age.
 
 **Upgrades to research**
 
-- **Remote control:** select and send jet cars with the spidertron remote, together with your spidertrons.
+- **Remote control:** select and send jet cars with the spidertron remote, together with your spidertrons, also while someone is inside.
 - **Railgun** and **tesla gun:** fit one in the weapon slot.
 - **Autonomous targeting:** the guns fire on their own, with a checkbox for each gun and for with or without a gunner.
 - **Storm charging:** Fulgora's storms can charge the car's batteries.
 - **Tungsten plating:** stops 60% of physical damage.
-- **Fusion drive:** no more fuel, and as fast as the best fuel. You can still burn other fuel for its exhaust.
+- **Fusion drive:** no more fuel, and as fast as the best fuel. You can still burn other fuel for its exhaust. It also powers the equipment grid like a portable fusion reactor, without taking up space.
 - **Auto retreat:** an empty car flies back to its home spot, or the spawn point, when badly damaged.
 - **Engine tuning:** endless levels of 3.5% more top speed.
 

@@ -315,7 +315,7 @@ turret.icon = item.icon
 turret.icon_size = item.icon_size
 turret.hidden = true
 turret.flags = {
-  "placeable-off-grid", "not-on-map", "not-blueprintable", "not-deconstructable",
+  "placeable-off-grid", "not-on-map", "not-blueprintable", "not-deconstructable", "hide-alt-info",
   "no-automated-item-insertion", "no-automated-item-removal" -- control.lua loads it
 }
 turret.selectable_in_game = false
@@ -396,7 +396,9 @@ pilot.localised_name = {"entity-name.jet-car"}
 pilot.icon = item.icon
 pilot.icon_size = item.icon_size
 pilot.hidden = true
-pilot.flags = {"placeable-neutral", "player-creation", "placeable-off-grid", "not-blueprintable", "not-deconstructable"}
+pilot.flags = {
+  "placeable-neutral", "player-creation", "placeable-off-grid", "not-blueprintable", "not-deconstructable", "hide-alt-info"
+}
 pilot.collision_mask = {layers = {}}
 pilot.selection_priority = 1 -- the car itself comes first
 pilot.minimap_representation = car.minimap_representation

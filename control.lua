@@ -84,6 +84,8 @@ local RETREAT = PANEL .. "-retreat"
 
 local FUSION_TECHNOLOGY = "jet-car-fusion"
 local FUSION_REACTOR = "jet-car-fusion-reactor"
+local GRID_REACTOR = "fusion-reactor-equipment" -- the drive gives the grid as much power as this
+local GRID_TICKS = 5 -- how often; an exoskeleton only holds enough for 10
 
 local FLIGHT_TICKS = 30 -- time to land or take off
 local SHADOW_IN_FLIGHT = {x = 0.6, y = 0.9} -- tiles away from the landed shadow
@@ -182,6 +184,13 @@ local function give(player, stack)
   end
 end
 
+-- Where the car will be once it has moved this tick, which it does after this script ran.
+-- What the script moves along goes there, or it would trail behind a fast car.
+local function next_position(car)
+  local angle, at = car.orientation * 2 * math.pi, car.position
+  return {x = at.x + car.speed * math.sin(angle), y = at.y - car.speed * math.cos(angle)}
+end
+
 -- Turrets
 
 local function magazine_slot(turret)
@@ -243,7 +252,7 @@ local function update_turret(mount, gun)
   local quality = gun_quality(mount, gun)
   if turret and turret.valid and turret.quality.name ~= quality.name then turret.destroy() end
   if turret and turret.valid then
-    turret.teleport(car.position)
+    turret.teleport(next_position(car))
   else
     turret = car.surface.create_entity{
       name = gun.turret, position = car.position, force = car.force, quality = quality
@@ -528,6 +537,32 @@ local function run_on_fusion(mount)
   end
 end
 
+-- Gives the grid the power a portable fusion reactor of the car's quality would. Batteries
+-- share it out by the game's own rules. Without any, each piece gets its share directly, no
+-- faster than it can take it in.
+local function power_grid(car)
+  local batteries, others = {}, {}
+  for _, equipment in pairs(car.grid.equipment) do
+    local need = equipment.type ~= "equipment-ghost" and equipment.max_energy - equipment.energy or 0
+    if equipment.type == "battery-equipment" then
+      table.insert(batteries, {equipment = equipment, need = need})
+    elseif need > 0 and equipment.prototype.energy_production == 0 then
+      local limit = equipment.prototype.energy_source.get_input_flow_limit(equipment.quality)
+      table.insert(others, {equipment = equipment, need = math.min(need, limit * GRID_TICKS)})
+    end
+  end
+
+  local takers = batteries[1] and batteries or others
+  -- What the small ones leave of their share goes to the bigger ones.
+  table.sort(takers, function(a, b) return a.need < b.need end)
+  local energy = prototypes.equipment[GRID_REACTOR].energy_production * car.quality.default_multiplier * GRID_TICKS
+  for index, taker in ipairs(takers) do
+    local given = math.min(taker.need, energy / (#takers - index + 1))
+    if given > 0 then taker.equipment.energy = taker.equipment.energy + given end
+    energy = energy - given
+  end
+end
+
 -- Add-ons
 
 local function charge_in_storm(mount)
@@ -616,10 +651,17 @@ local function is_empty(car)
   return not car.get_driver() and not car.get_passenger()
 end
 
+-- Whether the driver is pressing a key to drive, which ends the trip.
+local function is_steered(car)
+  if not car.get_driver() then return false end
+  local riding, state = defines.riding, car.riding_state
+  return state.acceleration ~= riding.acceleration.nothing or state.direction ~= riding.direction.straight
+end
+
 local function follow_route(mount)
   local car, route = mount.car, mount.route
-  if not is_empty(car) then
-    mount.route = nil -- whoever got in is driving now
+  if is_steered(car) or route.retreat and not is_empty(car) then
+    mount.route = nil
     return
   end
 
@@ -720,7 +762,7 @@ end
 local function follow_pilot(mount)
   local car, pilot = mount.car, mount.pilot
   if not (pilot and pilot.valid) then return end
-  local at, to = pilot.position, car.position
+  local at, to = pilot.position, next_position(car)
   if at.x ~= to.x or at.y ~= to.y then pilot.teleport(to) end
 
   local target = pilot.follow_target
@@ -728,7 +770,7 @@ local function follow_pilot(mount)
   if not target and not route[1] then
     -- The game drops the last destination a little before the car is there.
     if mount.route and mount.route[2] then mount.route = {mount.route[#mount.route]} end
-  elseif not is_empty(car) then
+  elseif is_steered(car) then
     pilot.follow_target = nil
     pilot.autopilot_destination = nil
   elseif not target then
@@ -740,18 +782,6 @@ local function follow_pilot(mount)
     if not far then car.speed = 0 end
   end
 end
-
-script.on_event(defines.events.on_player_used_spidertron_remote, function(event)
-  local player = game.get_player(event.player_index)
-  for _, pilot in pairs(player.spidertron_remote_selection or {}) do
-    for _, mount in pairs(pilot.name == PILOT and storage.mounts or {}) do
-      if mount.pilot == pilot and mount.car.valid and not is_empty(mount.car) then
-        player.create_local_flying_text{text = {"jet-car-remote.occupied"}, create_at_cursor = true}
-        return
-      end
-    end
-  end
-end)
 
 script.on_event(defines.events.on_player_driving_changed_state, function(event)
   collect_colors()
@@ -780,6 +810,8 @@ local function set_up(car)
   mount.color = painted(mount.color) or painted(car.color)
     or car.last_user and painted(car.last_user.color) or DEFAULT_COLOR
   car.color = mount.color
+  -- A car from before it had logistics only joins the network once it moves. This counts.
+  car.teleport(car.position)
   set_speed(car)
   attach_pictures(mount)
 end
@@ -988,7 +1020,10 @@ script.on_event(defines.events.on_tick, function(event)
       storage.mounts[id] = nil
     else
       mount.health = car.health
-      if is_researched(car.force, FUSION_TECHNOLOGY) then run_on_fusion(mount) end
+      if is_researched(car.force, FUSION_TECHNOLOGY) then
+        run_on_fusion(mount)
+        if (event.tick + id) % GRID_TICKS == 0 then power_grid(car) end
+      end
       if (event.tick + id) % STORM_ROLL_TICKS == 0 then charge_in_storm(mount) end
       check_retreat(mount)
       follow_pilot(mount)

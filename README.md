@@ -30,13 +30,13 @@ The recipe is mech armor's ingredients plus a car.
 | Research | What it adds | Also needs | Units |
 |---|---|---|---:|
 | **Jet car** | The car itself | Mech armor, automobilism | 1000 |
-| **Remote control** | The spidertron remote selects, sends and queues jet cars like spidertrons | | 500 |
+| **Remote control** | The spidertron remote selects, sends and queues jet cars like spidertrons, also with someone inside | | 500 |
 | **Railgun** | A railgun fits in the weapon slot | Railgun | 1000 |
 | **Tesla gun** | A tesla gun fits in the weapon slot | Tesla weapons | 1000 |
 | **Autonomous targeting** | The guns fire on their own, with a checkbox for each gun and for with or without a gunner | Spidertron | 2000 |
 | **Storm charging** | Fulgora's storms can charge the batteries in the grid | Lightning collector | 500 |
 | **Tungsten plating** | Stops 60% of physical damage | Metallurgic science pack | 1000 |
-| **Fusion drive** | No fuel needed, and as fast as the best fuel; still burns other fuel you put in | Portable fusion reactor | 2000 |
+| **Fusion drive** | No fuel needed, and as fast as the best fuel; still burns other fuel you put in. Also gives the equipment grid 2.5 MW, more with quality, without taking up space | Portable fusion reactor | 2000 |
 | **Auto retreat** | An empty car flies home, or to the spawn point, when badly damaged | Remote control | 1000 |
 | **Engine tuning** | 3.5% more top speed for each level, without end | Auto retreat, storm charging, tungsten plating | 1000, doubling each level |
 
