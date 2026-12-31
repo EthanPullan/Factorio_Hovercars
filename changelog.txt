@@ -1,4 +1,15 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.13
+Date: 2026-12-31
+  Features:
+    - Jet cars have a Logistics tab with requests and trash slots, like the spidertron.
+    - Automatic targeting can be switched off with or without a gunner in the car, like the spidertron's.
+  Changes:
+    - The item's tooltip shows the trunk size at its quality.
+    - The panel next to the car's window looks like the rest of the window.
+  Bugfixes:
+    - A car that never had a colour showed as black in its window. It now takes its owner's colour.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.12
 Date: 2026-12-30
   Changes:

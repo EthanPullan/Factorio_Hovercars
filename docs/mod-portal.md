@@ -19,6 +19,7 @@ A car with a jet on the back and mech armor's flight. Needs Space Age.
 
 - **Flies** over water, lava, cliffs, trees and buildings, and lands when you stop over clear ground.
 - **40 slots, a 6x6 equipment grid and 1000 health.** Higher quality adds speed, inventory, health, weapon range and equipment space.
+- **Logistic requests and trash slots,** like the spidertron's.
 - **Its own colour** for each car, set in the car's window.
 - **An exhaust that changes with the fuel,** with a default for fuels from other mods.
 - **A weapon slot** for a railgun or tesla gun, next to the machine gun. The guns reload from the trunk.
@@ -27,7 +28,7 @@ A car with a jet on the back and mech armor's flight. Needs Space Age.
 
 - **Remote control:** select and send jet cars with the spidertron remote, together with your spidertrons.
 - **Railgun** and **tesla gun:** fit one in the weapon slot.
-- **Autonomous targeting:** the guns fire on their own, with a checkbox for each.
+- **Autonomous targeting:** the guns fire on their own, with a checkbox for each gun and for with or without a gunner.
 - **Storm charging:** Fulgora's storms can charge the car's batteries.
 - **Tungsten plating:** stops 60% of physical damage.
 - **Fusion drive:** no more fuel, and as fast as the best fuel. You can still burn other fuel for its exhaust.
