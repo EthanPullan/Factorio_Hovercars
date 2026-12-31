@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 import base_car
 import exhaust
@@ -114,9 +114,26 @@ def ground(width, height, seed=3):
 def banner():
     image = ground(1280, 400)
     draw_car(image, (20, 25), 10, WHEELS_DOWN, BLUE)
-    draw_car(image, (448, 25), 10, FOLDED, ORANGE)
-    draw_car(image, (876, 25), 54, FOLDED, GREEN)
+    draw_car(image, (448, 25), 10, FOLDED, ORANGE, look="rocket")
+    draw_car(image, (846, 25), 54, FOLDED, GREEN, look="nuclear")
     image.save(DOCS / "banner.png", optimize=True)
+
+
+def exhausts():
+    """One car for each kind of fuel, with its name."""
+    looks = (
+        ("smoky", "Wood and coal"), ("organic", "Spoilage"), ("solid", "Solid fuel"),
+        ("rocket", "Rocket fuel"), ("nuclear", "Nuclear fuel"), ("fusion", "Fusion drive"),
+    )
+    width, height = 420, 330
+    image = ground(3 * width, 2 * height)
+    text = ImageDraw.Draw(image)
+    font = ImageFont.load_default(24)
+    for index, (look, label) in enumerate(looks):
+        left, top = index % 3 * width, index // 3 * height
+        draw_car(image, (left + 30, top), 10, FOLDED, ORANGE, look=look)
+        text.text((left + 20, top + 290), label, font=font, fill="white", stroke_width=2, stroke_fill="black")
+    image.save(DOCS / "exhausts.png", optimize=True)
 
 
 def landing():
@@ -126,7 +143,7 @@ def landing():
     for number, step in enumerate(steps):
         image = background.copy()
         draw_car(image, (0, 0), 10, step, ORANGE, number)
-        frames.append(image.crop((40, 30, 384, 330)))
+        frames.append(image.crop((4, 30, 384, 330)))
     palette = frames[0].quantize(255)
     frames = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     frames[0].save(DOCS / "landing.gif", save_all=True, append_images=frames[1:], duration=80, loop=0, optimize=True)
@@ -138,7 +155,7 @@ def thumbnail():
     shade = np.clip(1 - distance * 0.75, 0.12, 1)
     image = from_floats(np.array([0.30, 0.36, 0.42]) * shade).convert("RGB")
     draw_car(image, (0, 0), 10, FOLDED, ORANGE)
-    square = image.crop((52, 36, 52 + 288, 36 + 288))
+    square = image.crop((4, 12, 4 + 320, 12 + 320))
     square.resize((144, 144), Image.LANCZOS).save(ROOT / "thumbnail.png", optimize=True)
 
 
@@ -171,6 +188,7 @@ def shortcut(size):
 if __name__ == "__main__":
     DOCS.mkdir(parents=True, exist_ok=True)
     banner()
+    exhausts()
     landing()
     thumbnail()
     shortcut(56)

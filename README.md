@@ -5,7 +5,7 @@ Needs Factorio 2.1 and Space Age.
 
 ![Three jet cars: one landed and two flying](docs/images/banner.png)
 
-*Put together from the mod's own sprites, not an in-game screenshot.*
+*The pictures on this page are put together from the mod's own sprites. They are not in-game screenshots.*
 
 ## What it does
 
@@ -21,6 +21,8 @@ Needs Factorio 2.1 and Space Age.
 - **Reloads itself:** its guns refill from the ammo in the trunk.
 
 The recipe is mech armor's ingredients plus a car.
+
+![The same car with six different exhausts, one for each kind of fuel](docs/images/exhausts.png)
 
 ## Research
 
