@@ -266,12 +266,17 @@ tank.braking_force = tank.braking_force * 1.4
 tank.rotation_speed = tank.rotation_speed * 2
 tank.energy_source.fuel_inventory_size = 1 -- the fusion drive's reactor needs the slot to itself
 tank.energy_source.smoke = nil -- the jets have their own
+-- The tank's cannon, but it reaches further.
+local cannon = table.deepcopy(data.raw["gun"]["tank-cannon"])
+cannon.name = "jet-tank-cannon"
+cannon.localised_name = {"item-name.tank-cannon"}
+cannon.attack_parameters.range = 40
 -- The same as the tank's own flamethrower, but reaches as far as the one carried by hand.
 local flamethrower = table.deepcopy(data.raw["gun"]["tank-flamethrower"])
 flamethrower.name = "jet-tank-flamethrower"
 flamethrower.localised_name = {"item-name.tank-flamethrower"}
 flamethrower.attack_parameters.range = data.raw["gun"]["flamethrower"].attack_parameters.range
-tank.guns = {"tank-cannon", "combat-shotgun", flamethrower.name}
+tank.guns = {cannon.name, "combat-shotgun", flamethrower.name}
 -- The gun's shadow turns with the turret, so it is a picture of its own.
 local gun_shadow
 for _, layer in pairs(tank.turret_animation.layers) do
@@ -305,6 +310,16 @@ tank.icon = GRAPHICS .. "jet-tank-icon.png"
 tank.icon_size = 64
 moving_part("jet-tank-body", 270, 216, util.by_pixel(0, -9.5), 8)
 moving_part("jet-tank-body-mask", 208, 167, util.by_pixel(0, -21.25), 8)
+
+-- The siege walls: 6 steps for each direction, from just out to down. A file has 32 directions.
+for half = 0, 1 do
+  local walls = sheet("jet-tank-walls-" .. half + 1, 261, 192, util.by_pixel(0.25, 3.5))
+  walls.type = "animation"
+  walls.name = "jet-tank-walls-" .. half
+  walls.frame_count = 32 * 6
+  walls.line_length = 12
+  data:extend({walls})
+end
 
 local tank_rings = sheet("jet-tank-rings", 237, 170, util.by_pixel(0.25, -11.5))
 tank_rings.type = "animation"
@@ -366,7 +381,7 @@ for name, effect in pairs({flash = flash, smoke = smoke, dust = dust}) do
 end
 
 data:extend({
-  artillery_sound, flash, smoke, dust, flamethrower, tank_artillery, tank, gun_shadow, tank_rings, tank_item, tank_recipe
+  artillery_sound, flash, smoke, dust, cannon, flamethrower, tank_artillery, tank, gun_shadow, tank_rings, tank_item, tank_recipe
 })
 
 -- One version for each set of added weapons and each quality, named in this order:
@@ -577,7 +592,7 @@ data:extend({turret, railgun_turret, railgun_round, tesla_turret})
 
 -- The jet tank's other guns. data-final-fixes.lua makes the rounds they fire.
 for name, gun in pairs({
-  ["jet-tank-cannon-turret"] = "tank-cannon",
+  ["jet-tank-cannon-turret"] = "jet-tank-cannon",
   ["jet-tank-flamethrower-turret"] = "jet-tank-flamethrower",
   ["jet-tank-shotgun-turret"] = "combat-shotgun"
 }) do

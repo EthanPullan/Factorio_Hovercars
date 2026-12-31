@@ -2,9 +2,11 @@
 Version: 0.12.0
 Date: 2026-12-31
   Features:
-    - Siege mode for the jet tank. While parked it takes 25% less damage of every kind and its shields recharge twice as fast. With artillery, it also explores the map in range.
+    - Siege mode for the jet tank. While parked it takes 25% less damage of every kind and its shields recharge twice as fast. With artillery, it also explores the map in range. Steel walls around its tracks show it.
+    - The jet tank takes fuel out of its trunk when its fuel slot runs low.
   Changes:
     - The jet tank has 20 slots instead of 80. What no longer fits in placed tanks is put in steel chests next to them.
+    - The jet tank's cannon has a range of 40 instead of 30.
 ---------------------------------------------------------------------------------------------------
 Version: 0.11.0
 Date: 2026-12-31

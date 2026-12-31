@@ -31,8 +31,10 @@ The same flight for the tank, for after the spidertron.
 
 - **Six weapons at once:** next to its cannon, combat shotgun and flamethrower, add a railgun and a tesla gun in its window. Research adds artillery: a long gun that rises out of the turret to fire, only when parked.
 - **Tough:** 4000 health and the tank's own resistances.
-- **Siege mode:** while parked, it takes 25% less damage and recharges its shields twice as fast. With artillery, it also explores the map in range.
+- **Siege mode:** while parked, it drops steel walls around its tracks, takes 25% less damage and recharges its shields twice as fast. With artillery, it also explores the map in range.
 - **Built to fight, not to haul:** 20 slots, and a 10x6 equipment grid like the spidertron.
+- **Refuels itself:** when its fuel slot runs low, it takes more out of its trunk.
+- **Longer reach:** its cannon has a range of 40, against the tank's 30.
 - **Slower than the jet car:** about 75 km/h on coal, against 105.
 - **Shares the jet car's upgrades:** research each one once.
 

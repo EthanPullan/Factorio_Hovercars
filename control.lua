@@ -108,6 +108,7 @@ local TANK_GUNS = {
 --   shadow: tiles between the landed shadow and the one in flight
 --   gun_shadow: the animation of the gun's shadow, if it has one of its own
 --   siege: whether it has a siege mode when parked
+--   refuels: whether it takes fuel out of its trunk
 --   version: what the names of the versions with added guns or quality start with
 --   pilot: the hidden spidertron for the remote
 --   ground: the vehicle that must fit where this one lands
@@ -135,6 +136,7 @@ local KINDS = {
     guns = TANK_GUNS,
     shadow = {x = 0.6, y = 0.9},
     siege = true,
+    refuels = true,
     gun_shadow = "jet-tank-gun-shadow",
     version = "jet-tank-flying",
     pilot = "jet-tank-pilot",
@@ -220,7 +222,9 @@ local SHOT_EFFECTS = {
   }
 }
 -- Siege mode, for vehicles with `siege` in KINDS
-local SIEGE_TICKS = 30 -- time to raise the walls once parked
+local SIEGE_TICKS = 30 -- time to lower the walls once parked
+local UNSIEGE_TICKS = 6 -- and to pull them up again
+local WALL_STEPS = 6 -- pictures per direction, from just out to down
 local SIEGE_HARDENING = 0.25 -- share of any damage it stops, after armor and plating
 local SIEGE_SHIELDS = 1 -- extra shield charge, compared to what the shields gain by themselves
 local SCOUT_TICKS = 20 -- ticks for each chunk of map
@@ -243,7 +247,7 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 
 -- storage.mounts: unit number -> what the script attached to a car:
 --   car, height (0 landed, 1 flying), landing (boolean), color,
---   shadow, gun_shadow, gear, gear_mask, rings, flame, flame_2 (render objects),
+--   shadow, gun_shadow, gear, gear_mask, walls, rings, flame, flame_2 (render objects),
 --   fuel (that the flame is for, false for none),
 --   reactor (whether it is in the fuel slot, nil before the research),
 --   auto (gun key -> checkbox state), with_gunner and without_gunner (the same),
@@ -256,7 +260,7 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   risen (what the artillery gun does: `up` from 0 to 1, the ticks it was `needed` last and
 --   of the last `shot`, whether it was `parked`, `shells` on board, the gun to `reselect`,
 --   `aim` of its hidden turret, and its render objects `gun` and `shadow`),
---   siege (how far up the walls are, 0 to 1), shields (piece of equipment -> its charge, in
+--   siege (how far down the walls are, 0 to 1), shields (piece of equipment -> its charge, in
 --   siege mode), scouted (chunks done around `scout_center`),
 --   artillery_leaves (tick by which the shell that its hidden turret took is on its way),
 --   next_hint (tick from which to say again that a gun needs a parked vehicle),
@@ -444,29 +448,40 @@ local function update_turret(mount, gun)
   return turret
 end
 
--- Fills a car's ammo slot from its trunk when it runs low, whoever is firing. A slot that
--- still has ammo gets more of the same; an empty one takes the first that fits the gun.
-local function reload(car, gun)
-  if not has_gun(car, gun) then return end
-  local slot = ammo_slot(car, gun)
+-- Fills a slot from the car's trunk when it runs low. A slot that still has something in it
+-- gets more of the same; an empty one takes the first stack that fits.
+local function refill(car, slot, fits)
   local loaded = slot.valid_for_read
   if loaded and slot.count >= RELOAD_BELOW then return end
   local trunk = car.get_inventory(defines.inventory.car_trunk)
   for index = 1, #trunk do
     local stack = trunk[index]
-    if stack.valid_for_read and stack.type == "ammo" then
-      local fits
+    if stack.valid_for_read then
+      local wanted
       if loaded then
-        fits = stack.name == slot.name and stack.quality.name == slot.quality.name
+        wanted = stack.name == slot.name and stack.quality.name == slot.quality.name
       else
-        fits = stack.prototype.ammo_category.name == gun.category
+        wanted = fits(stack)
       end
-      if fits then
+      if wanted then
         slot.transfer_stack(stack)
         return
       end
     end
   end
+end
+
+-- Reloads a gun, whoever is firing it.
+local function reload(car, gun)
+  if not has_gun(car, gun) then return end
+  refill(car, ammo_slot(car, gun), function(stack)
+    return stack.type == "ammo" and stack.prototype.ammo_category.name == gun.category
+  end)
+end
+
+local function refuel(car)
+  local fuel = car.burner.inventory
+  refill(car, fuel[1], function(stack) return fuel.can_insert(stack) end)
 end
 
 -- Before 0.9.3 the turrets took magazines out of the car. Gives those back.
@@ -571,6 +586,10 @@ local function attach_pictures(mount)
   end
   for _, part in ipairs({"gear", "gear_mask"}) do -- the mask goes on top
     draw_part(mount, part, name .. kind.parts[part] .. "0", kind.parts_layer)
+  end
+  if kind.siege then
+    draw_part(mount, "walls", name .. "-walls-0", kind.parts_layer)
+    mount.walls.visible = false
   end
   draw_part(mount, "rings", name .. "-rings", kind.parts_layer)
   for index in ipairs(kind.nozzles) do
@@ -1068,13 +1087,29 @@ local function scout(mount, gun)
   car.force.chart(car.surface, {{left, top}, {left + 31, top + 31}})
 end
 
+local function show_walls(mount)
+  local step = math.ceil(mount.siege * WALL_STEPS - 0.001) - 1 -- never mind rounding errors
+  local direction = picture_direction(mount.car.orientation)
+  local shown = step >= 0 and direction * WALL_STEPS + step
+  if mount.frames.walls == shown then return end
+  mount.frames.walls = shown
+  mount.walls.visible = step >= 0
+  if step < 0 then return end
+  -- Each half of the directions is an animation of its own (see data.lua).
+  local half = DIRECTIONS / 2
+  mount.walls.animation = kind_of(mount.car).name .. "-walls-" .. math.floor(direction / half)
+  mount.walls.animation_offset = direction % half * WALL_STEPS + step
+end
+
 local function run_siege_mode(mount, tick)
   if not is_parked(mount) then
-    mount.siege = 0
+    mount.siege = math.max(0, (mount.siege or 0) - 1 / UNSIEGE_TICKS)
     mount.shields = nil
+    show_walls(mount)
     return
   end
   mount.siege = math.min(1, (mount.siege or 0) + 1 / SIEGE_TICKS)
+  show_walls(mount)
   if not in_siege_mode(mount) then return end
   local id = mount.car.unit_number
   if (tick + id) % GRID_TICKS == 0 then boost_shields(mount) end
@@ -1489,7 +1524,7 @@ local function swap(car, name)
     mount.car = new
     if mount.risen then remove_gun(mount) end
     -- The pictures follow the old car, so draw new ones.
-    for _, part in pairs{"shadow", "gun_shadow", "gear", "gear_mask", "rings", "flame", "flame_2"} do
+    for _, part in pairs{"shadow", "gun_shadow", "gear", "gear_mask", "walls", "rings", "flame", "flame_2"} do
       if mount[part] and mount[part].valid then mount[part].destroy() end
       mount[part] = nil
     end
@@ -1654,6 +1689,8 @@ script.on_event(defines.events.on_tick, function(event)
       if is_researched(car.force, FUSION_TECHNOLOGY) then
         run_on_fusion(mount)
         if (event.tick + id) % GRID_TICKS == 0 then power_grid(car) end
+      elseif kind_of(car).refuels and (event.tick + id) % CHECK_TICKS == 0 then
+        refuel(car)
       end
       if (event.tick + id) % STORM_ROLL_TICKS == 0 then charge_in_storm(mount) end
       check_retreat(mount)
