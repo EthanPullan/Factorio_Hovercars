@@ -221,16 +221,6 @@ for _, quality in pairs(data.raw["quality"]) do
   if quality.level > 0 then table.insert(qualities, quality) end
 end
 
--- The game shows the size of a normal quality trunk for every quality, so the item gets a
--- line of its own with the real one.
-local trunk_sizes = {}
-item.custom_tooltip_fields = {{
-  name = {"jet-car-tooltip.trunk"},
-  value = tostring(car.inventory_size),
-  quality_values = trunk_sizes,
-  order = 0
-}}
-
 for suffix, gun in pairs({[""] = false, ["-railgun"] = "railgun", ["-tesla"] = "teslagun"}) do
   for _, quality in pairs(qualities) do
     local name, inventory_size = "jet-car" .. suffix, car.inventory_size
@@ -239,7 +229,6 @@ for suffix, gun in pairs({[""] = false, ["-railgun"] = "railgun", ["-tesla"] = "
       local multiplier = quality.inventory_size_multiplier or quality.default_multiplier or 1 + 0.3 * quality.level
       name = name .. "-" .. quality.name
       inventory_size = math.floor(inventory_size * multiplier)
-      trunk_sizes[quality.name] = tostring(inventory_size)
     end
     if name ~= "jet-car" then add_version(name, gun, inventory_size) end
     for _, own in pairs(gun and qualities or {}) do
