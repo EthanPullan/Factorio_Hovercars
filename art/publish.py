@@ -2,7 +2,6 @@
 
 Everything is put together from the finished sheets in ../graphics, plus the gun and
 shadow from the base car (CAR_DIR, see README.md). Writes:
-  ../thumbnail.png                          144x144, the mod's picture in the game and on the portal
   ../graphics/jet-car-shortcut-56.png, -24  the remote's button in the shortcut bar
   ../docs/images/                           pictures for the README; not in the release zip
 """
@@ -149,16 +148,6 @@ def landing():
     frames[0].save(DOCS / "landing.gif", save_all=True, append_images=frames[1:], duration=80, loop=0, optimize=True)
 
 
-def thumbnail():
-    y, x = np.mgrid[0:SIZE[1], 0:SIZE[0]]
-    distance = np.hypot((x - 190) / 200, (y - 175) / 180)[..., None]
-    shade = np.clip(1 - distance * 0.75, 0.12, 1)
-    image = from_floats(np.array([0.30, 0.36, 0.42]) * shade).convert("RGB")
-    draw_car(image, (0, 0), 10, FOLDED, ORANGE)
-    square = image.crop((4, 12, 4 + 320, 12 + 320))
-    square.resize((144, 144), Image.LANCZOS).save(ROOT / "thumbnail.png", optimize=True)
-
-
 def shortcut(size):
     """A flat dark symbol like the game's own shortcut buttons: the car seen from above."""
     big = 16 * 56
@@ -190,6 +179,5 @@ if __name__ == "__main__":
     banner()
     exhausts()
     landing()
-    thumbnail()
     shortcut(56)
     shortcut(24)
