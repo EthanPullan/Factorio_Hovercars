@@ -26,5 +26,6 @@ Direction 0 is north, going clockwise. `graphics/jet-car-sheets.json` has every
 sheet's frame size, columns and shift.
 
 ## Pictures for the mod page
-`python publish.py` puts the finished sheets together into `thumbnail.png`, the shortcut
-icons and the README's pictures in `docs/images/`. It needs `CAR_DIR`, but not Blender.
+`python publish.py` puts the finished sheets together into the shortcut icons
+and the README's pictures in `docs/images/`. It needs `CAR_DIR`, but not Blender.
+`thumbnail.png` is a crop of an in-game screenshot.
