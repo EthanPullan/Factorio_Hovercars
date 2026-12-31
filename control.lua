@@ -104,6 +104,7 @@ local TANK_GUNS = {
 -- (see data.lua) start with it.
 --   guns: as above
 --   shadow: tiles between the landed shadow and the one in flight
+--   gun_shadow: the animation of the gun's shadow, if it has one of its own
 --   version: what the names of the versions with added guns or quality start with
 --   pilot: the hidden spidertron for the remote
 --   ground: the vehicle that must fit where this one lands
@@ -130,6 +131,7 @@ local KINDS = {
     name = "jet-tank",
     guns = TANK_GUNS,
     shadow = {x = 0.6, y = 0.9},
+    gun_shadow = "jet-tank-gun-shadow",
     version = "jet-tank-version",
     pilot = "jet-tank-pilot",
     ground = "tank",
@@ -209,7 +211,7 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 
 -- storage.mounts: unit number -> what the script attached to a car:
 --   car, height (0 landed, 1 flying), landing (boolean), color,
---   shadow, gear, gear_mask, rings, flame, flame_2 (render objects),
+--   shadow, gun_shadow, gear, gear_mask, rings, flame, flame_2 (render objects),
 --   fuel (that the flame is for, false for none),
 --   reactor (whether it is in the fuel slot, nil before the research),
 --   auto (gun key -> checkbox state), with_gunner and without_gunner (the same),
@@ -482,6 +484,10 @@ local function attach_pictures(mount)
       surface = mount.car.surface
     }
   end
+  if kind.gun_shadow then
+    draw_part(mount, "gun_shadow", kind.gun_shadow)
+    mount.gun_shadow.target = shadow_target(mount.car, mount.height)
+  end
   for _, part in ipairs({"gear", "gear_mask"}) do -- the mask goes on top
     draw_part(mount, part, name .. kind.parts[part] .. "0", kind.parts_layer)
   end
@@ -567,6 +573,7 @@ local function animate(mount, tick)
       mount.height = math.max(goal, mount.height - step)
     end
     shadow.target = shadow_target(car, mount.height)
+    if mount.gun_shadow then mount.gun_shadow.target = shadow_target(car, mount.height) end
   end
 
   local direction = picture_direction(car.orientation)
@@ -574,6 +581,13 @@ local function animate(mount, tick)
   if mount.frames.shadow ~= direction then
     mount.frames.shadow = direction
     shadow.animation_offset = direction
+  end
+  if mount.gun_shadow then
+    local gun_direction = picture_direction(car.orientation + car.relative_turret_orientation)
+    if mount.frames.gun_shadow ~= gun_direction then
+      mount.frames.gun_shadow = gun_direction
+      mount.gun_shadow.animation_offset = gun_direction
+    end
   end
   show_part(mount, "gear", direction, GEAR_STEPS, step)
   show_part(mount, "gear_mask", direction, GEAR_STEPS, step)
@@ -1053,7 +1067,7 @@ local function swap(car, name)
     storage.mounts[new.unit_number] = mount
     mount.car = new
     -- The pictures follow the old car, so draw new ones.
-    for _, part in pairs{"shadow", "gear", "gear_mask", "rings", "flame", "flame_2"} do
+    for _, part in pairs{"shadow", "gun_shadow", "gear", "gear_mask", "rings", "flame", "flame_2"} do
       if mount[part] and mount[part].valid then mount[part].destroy() end
       mount[part] = nil
     end

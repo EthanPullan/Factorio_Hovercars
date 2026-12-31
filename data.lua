@@ -34,7 +34,7 @@ car.inventory_size = 40
 car.friction_force = car.friction_force * 1.25
 car.braking_force = car.braking_force * 1.4
 
--- Pictures. Frame sizes and shifts are listed in graphics/jet-car-sheets.json. Every
+-- Pictures. Frame sizes and shifts are listed in graphics/*-sheets.json. Every
 -- sheet has 8 columns and starts facing north, turning clockwise.
 local GRAPHICS = "__jet-car__/graphics/"
 
@@ -271,12 +271,21 @@ flamethrower.name = "jet-tank-flamethrower"
 flamethrower.localised_name = {"item-name.tank-flamethrower"}
 flamethrower.attack_parameters.range = data.raw["gun"]["flamethrower"].attack_parameters.range
 tank.guns = {"tank-cannon", "tank-machine-gun", flamethrower.name}
+-- The gun's shadow turns with the turret, so it is a picture of its own.
+local gun_shadow
+for _, layer in pairs(tank.turret_animation.layers) do
+  if layer.draw_as_shadow then gun_shadow = table.deepcopy(layer) end
+end
+gun_shadow.type = "animation"
+gun_shadow.name = "jet-tank-gun-shadow"
+gun_shadow.frame_count = gun_shadow.direction_count
+gun_shadow.direction_count = nil
 split_off_shadow(tank)
 
 -- The script draws the body below the turret, so that the tracks can fold under it. This
 -- picture is only for the tank in the player's hand; the versions have none.
-local tank_hull = sheet("jet-tank-hull", 270, 212, util.by_pixel(0, 0))
-local tank_mask = sheet("jet-tank-hull-mask", 208, 166, util.by_pixel(0, 0))
+local tank_hull = sheet("jet-tank-hull", 270, 214, util.by_pixel(0, -10))
+local tank_mask = sheet("jet-tank-hull-mask", 208, 167, util.by_pixel(0, -21.25))
 tank_mask.apply_runtime_tint = true
 for _, layer in pairs({tank_hull, tank_mask}) do
   layer.direction_count = 64
@@ -285,10 +294,10 @@ end
 tank.animation = {layers = {tank_hull, tank_mask}}
 tank.icon = GRAPHICS .. "jet-tank-icon.png"
 tank.icon_size = 64
-moving_part("jet-tank-body", 270, 212, util.by_pixel(0, 0), 8)
-moving_part("jet-tank-body-mask", 208, 166, util.by_pixel(0, 0), 8)
+moving_part("jet-tank-body", 270, 216, util.by_pixel(0, -9.5), 8)
+moving_part("jet-tank-body-mask", 208, 167, util.by_pixel(0, -21.25), 8)
 
-local tank_rings = sheet("jet-tank-rings", 270, 212, util.by_pixel(0, 0))
+local tank_rings = sheet("jet-tank-rings", 237, 170, util.by_pixel(0.25, -11.5))
 tank_rings.type = "animation"
 tank_rings.name = "jet-tank-rings"
 tank_rings.frame_count = 64
@@ -309,7 +318,7 @@ tank_recipe.results = {{type = "item", name = "jet-tank", amount = 1}}
 table.insert(tank_recipe.ingredients, {type = "item", name = "tungsten-plate", amount = 200})
 table.insert(tank_recipe.ingredients, {type = "item", name = "tank", amount = 1})
 
-data:extend({flamethrower, tank, tank_rings, tank_item, tank_recipe})
+data:extend({flamethrower, tank, gun_shadow, tank_rings, tank_item, tank_recipe})
 
 -- One version for each set of added weapons and each quality, named in this order:
 --   jet-tank-version [-shotgun] [-rocket] [-railgun] [-tesla] [-artillery] [-quality]
