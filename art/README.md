@@ -54,6 +54,16 @@ A gun that rises out of the turret to fire, drawn by script above the turret.
 About 9 minutes with three jobs in parallel. `graphics/jet-tank-gun-sheets.json` has the
 sizes, shifts and the muzzle's position.
 
+### Siege walls
+Low plates that drop round the parked tank, drawn by script over the body and under the turret.
+
+    for s in 1 2 3 4 5 6; do
+      python wall_parts.py w$s renders $ALL; python wall_parts.py m$s renders $ALL
+    done
+    python wall_sheets.py ../graphics
+
+Sizes and shift are in `graphics/jet-tank-walls.json`.
+
 ## Pictures for the mod page
 `python publish.py` puts the finished sheets together into the shortcut icons
 and the README's pictures in `docs/images/`. It needs `CAR_DIR`, but not Blender.
