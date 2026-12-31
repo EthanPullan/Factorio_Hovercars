@@ -1,5 +1,5 @@
--- The jet car is a copy of the base car with mech armor's flight rules.
--- Copying keeps the base car's gun, lights, sounds and stats.
+-- The jet car is a copy of the base car with mech armor's flight rules, and the jet tank
+-- is the same for the base tank. Copying keeps their guns, lights, sounds and stats.
 
 local collision_masks = data.raw["utility-constants"]["default"].default_collision_masks
 local character = data.raw["character"]["character"]
@@ -36,11 +36,11 @@ car.braking_force = car.braking_force * 1.4
 
 -- Pictures. Frame sizes and shifts are listed in graphics/jet-car-sheets.json. Every
 -- sheet has 8 columns and starts facing north, turning clockwise.
-local GRAPHICS = "__jet-car__/graphics/jet-car-"
+local GRAPHICS = "__jet-car__/graphics/"
 
 local function sheet(name, width, height, shift)
   return {
-    filename = GRAPHICS .. name .. ".png",
+    filename = GRAPHICS .. name .. ".png", -- the name starts with the vehicle's
     priority = "low",
     width = width,
     height = height,
@@ -82,15 +82,15 @@ local function split_off_shadow(vehicle)
 end
 split_off_shadow(car)
 
-local hull = sheet("hull", 211, 175, util.by_pixel(2.25, -8.75))
-local hull_mask = sheet("hull-mask", 186, 148, util.by_pixel(2, -2))
+local hull = sheet("jet-car-hull", 211, 175, util.by_pixel(2.25, -8.75))
+local hull_mask = sheet("jet-car-hull-mask", 186, 148, util.by_pixel(2, -2))
 hull_mask.apply_runtime_tint = true
 for _, layer in pairs({hull, hull_mask}) do
   layer.direction_count = 64
   layer.repeat_count = 2 -- the car's lights need the same number of frames
 end
 car.animation = {layers = {hull, hull_mask}}
-car.icon = GRAPHICS .. "icon.png"
+car.icon = GRAPHICS .. "jet-car-icon.png"
 car.icon_size = 64
 
 -- Moving parts, also drawn by control.lua, which picks the frame:
@@ -102,18 +102,18 @@ local function moving_part(name, width, height, shift, frames_per_direction)
   for quarter = 0, 3 do
     local animation = sheet(name .. "-" .. math.floor(quarter / 2) + 1, width, height, shift)
     animation.type = "animation"
-    animation.name = "jet-car-" .. name .. "-" .. quarter
+    animation.name = name .. "-" .. quarter
     animation.frame_count = frame_count
     animation.y = quarter % 2 * frame_count / animation.line_length * height
     data:extend({animation})
   end
 end
 
-moving_part("gear", 229, 179, util.by_pixel(2.25, -4.25), 8)
-moving_part("gear-mask", 225, 173, util.by_pixel(2.25, -4.25), 8)
+moving_part("jet-car-gear", 229, 179, util.by_pixel(2.25, -4.25), 8)
+moving_part("jet-car-gear-mask", 225, 173, util.by_pixel(2.25, -4.25), 8)
 
 -- The glow under the wheels in flight, one frame for each direction.
-local rings = sheet("rings", 195, 139, util.by_pixel(2.25, -7.25))
+local rings = sheet("jet-car-rings", 195, 139, util.by_pixel(2.25, -7.25))
 rings.type = "animation"
 rings.name = "jet-car-rings"
 rings.frame_count = 64
@@ -132,9 +132,9 @@ local function flame_layer(name, glow)
 end
 
 for _, look in pairs({"default", "smoky", "organic", "solid", "rocket", "nuclear", "fusion"}) do
-  local layers = {flame_layer("flame-" .. look, true)}
+  local layers = {flame_layer("jet-car-flame-" .. look, true)}
   if look == "smoky" or look == "organic" then
-    table.insert(layers, 1, flame_layer("smoke-" .. look, false))
+    table.insert(layers, 1, flame_layer("jet-car-smoke-" .. look, false))
   end
   data:extend({{type = "animation", name = "jet-car-flame-" .. look, layers = layers}})
 end
@@ -154,7 +154,7 @@ table.insert(recipe.ingredients, {type = "item", name = "car", amount = 1})
 
 local technology = table.deepcopy(data.raw["technology"]["mech-armor"]) -- keeps its science packs
 technology.name = "jet-car"
-technology.icon = GRAPHICS .. "technology.png"
+technology.icon = GRAPHICS .. "jet-car-technology.png"
 technology.icon_size = 256
 technology.prerequisites = {"mech-armor", "automobilism"}
 technology.effects = {{type = "unlock-recipe", recipe = "jet-car"}}
@@ -184,7 +184,7 @@ data:extend({
 
 data:extend({grid, car, item, recipe, technology})
 
-local function add_version(vehicle, name, gun, inventory_size)
+local function add_version(vehicle, name, guns, inventory_size)
   local version = table.deepcopy(vehicle)
   version.name = name
   version.localised_name = {"entity-name." .. vehicle.name}
@@ -192,9 +192,9 @@ local function add_version(vehicle, name, gun, inventory_size)
   version.hidden = true
   version.inventory_size = inventory_size
   version.placeable_by = {item = vehicle.name, count = 1}
-  if gun then
-    table.insert(version.guns, gun)
-    table.insert(version.flags, "not-blueprintable") -- or a blueprint would give the gun for free
+  for _, gun in pairs(guns) do table.insert(version.guns, gun) end
+  if guns[1] then
+    table.insert(version.flags, "not-blueprintable") -- or a blueprint would give the guns for free
   end
   data:extend({version})
 end
@@ -229,20 +229,22 @@ for _, quality in pairs(data.raw["quality"]) do
   if quality.level > 0 then table.insert(qualities, quality) end
 end
 
+-- The trunk grows like a chest's: 30% per quality level.
+local function trunk_size(vehicle, quality)
+  if quality.level == 0 then return vehicle.inventory_size end
+  return math.floor(vehicle.inventory_size
+    * (quality.inventory_size_multiplier or quality.default_multiplier or 1 + 0.3 * quality.level))
+end
+
 local function add_versions(vehicle)
   for suffix, gun in pairs({[""] = false, ["-railgun"] = "railgun", ["-tesla"] = "teslagun"}) do
     for _, quality in pairs(qualities) do
-      local name, inventory_size = vehicle.name .. suffix, vehicle.inventory_size
-      if quality.level > 0 then
-        -- The trunk grows like a chest's: 30% per quality level.
-        local multiplier = quality.inventory_size_multiplier or quality.default_multiplier or 1 + 0.3 * quality.level
-        name = name .. "-" .. quality.name
-        inventory_size = math.floor(inventory_size * multiplier)
-      end
-      if name ~= vehicle.name then add_version(vehicle, name, gun, inventory_size) end
+      local name, inventory_size = vehicle.name .. suffix, trunk_size(vehicle, quality)
+      if quality.level > 0 then name = name .. "-" .. quality.name end
+      if name ~= vehicle.name then add_version(vehicle, name, {gun or nil}, inventory_size) end
       for _, own in pairs(gun and qualities or {}) do
         if own.level > 0 then
-          add_version(vehicle, name .. "-with-" .. own.name, quality_gun(gun, quality, own), inventory_size)
+          add_version(vehicle, name .. "-with-" .. own.name, {quality_gun(gun, quality, own)}, inventory_size)
         end
       end
     end
@@ -250,14 +252,103 @@ local function add_versions(vehicle)
 end
 add_versions(car)
 
--- Research. Each add-on works on every jet car once researched; control.lua checks for it.
+-- The jet tank. It carries the tank's three guns, and every other weapon in the game can
+-- be added, all at the same time.
+
+local tank = table.deepcopy(data.raw["car"]["tank"])
+make_flying(tank, "jet-tank")
+tank.max_health = 4000
+tank.inventory_size = 80
+tank.consumption = "1500kW" -- about 75 km/h on coal
+tank.friction_force = tank.friction_force * 1.25
+tank.braking_force = tank.braking_force * 1.4
+tank.rotation_speed = tank.rotation_speed * 2
+tank.energy_source.fuel_inventory_size = 1 -- the fusion drive's reactor needs the slot to itself
+tank.energy_source.smoke = nil -- the jets have their own
+-- The same as the tank's own flamethrower, but reaches as far as the one carried by hand.
+local flamethrower = table.deepcopy(data.raw["gun"]["tank-flamethrower"])
+flamethrower.name = "jet-tank-flamethrower"
+flamethrower.localised_name = {"item-name.tank-flamethrower"}
+flamethrower.attack_parameters.range = data.raw["gun"]["flamethrower"].attack_parameters.range
+tank.guns = {"tank-cannon", "tank-machine-gun", flamethrower.name}
+split_off_shadow(tank)
+
+-- The script draws the body below the turret, so that the tracks can fold under it. This
+-- picture is only for the tank in the player's hand; the versions have none.
+local tank_hull = sheet("jet-tank-hull", 270, 212, util.by_pixel(0, 0))
+local tank_mask = sheet("jet-tank-hull-mask", 208, 166, util.by_pixel(0, 0))
+tank_mask.apply_runtime_tint = true
+for _, layer in pairs({tank_hull, tank_mask}) do
+  layer.direction_count = 64
+  layer.repeat_count = 2
+end
+tank.animation = {layers = {tank_hull, tank_mask}}
+tank.icon = GRAPHICS .. "jet-tank-icon.png"
+tank.icon_size = 64
+moving_part("jet-tank-body", 270, 212, util.by_pixel(0, 0), 8)
+moving_part("jet-tank-body-mask", 208, 166, util.by_pixel(0, 0), 8)
+
+local tank_rings = sheet("jet-tank-rings", 270, 212, util.by_pixel(0, 0))
+tank_rings.type = "animation"
+tank_rings.name = "jet-tank-rings"
+tank_rings.frame_count = 64
+tank_rings.blend_mode = "additive"
+tank_rings.draw_as_glow = true
+
+local tank_item = table.deepcopy(data.raw["item-with-entity-data"]["tank"])
+tank_item.name = "jet-tank"
+tank_item.icon = tank.icon
+tank_item.icon_size = tank.icon_size
+tank_item.place_result = "jet-tank"
+tank_item.order = "b[personal-transport]-d[jet-tank]"
+tank_item.weight = 1 * tons -- one per rocket, like the jet car
+
+local tank_recipe = table.deepcopy(data.raw["recipe"]["mech-armor"])
+tank_recipe.name = "jet-tank"
+tank_recipe.results = {{type = "item", name = "jet-tank", amount = 1}}
+table.insert(tank_recipe.ingredients, {type = "item", name = "tungsten-plate", amount = 200})
+table.insert(tank_recipe.ingredients, {type = "item", name = "tank", amount = 1})
+
+data:extend({flamethrower, tank, tank_rings, tank_item, tank_recipe})
+
+-- One version for each set of added weapons and each quality, named in this order:
+--   jet-tank-version [-shotgun] [-rocket] [-railgun] [-tesla] [-artillery] [-quality]
+-- A gun with a quality of its own would need far too many more, so on the jet tank that
+-- only counts for automatic targeting.
+local added_guns = {
+  {key = "shotgun", gun = "combat-shotgun"},
+  {key = "rocket", gun = "rocket-launcher"},
+  {key = "railgun", gun = "railgun"},
+  {key = "tesla", gun = "teslagun"},
+  {key = "artillery", gun = "artillery-wagon-cannon"}
+}
+local flying_tank = table.deepcopy(tank)
+flying_tank.animation = nil
+flying_tank.light_animation = nil
+for set = 0, 2 ^ #added_guns - 1 do
+  local suffix, guns = "", {}
+  for index, added in ipairs(added_guns) do
+    if math.floor(set / 2 ^ (index - 1)) % 2 == 1 then
+      suffix = suffix .. "-" .. added.key
+      table.insert(guns, added.gun)
+    end
+  end
+  for _, quality in pairs(qualities) do
+    local name = "jet-tank-version" .. suffix
+    if quality.level > 0 then name = name .. "-" .. quality.name end
+    add_version(flying_tank, name, guns, trunk_size(tank, quality))
+  end
+end
+
+-- Research. Each add-on works on every jet vehicle once researched; control.lua checks for it.
 
 -- The research's effect: only a line of text, with the car and the add-on's picture.
-local function note(name, corner_icon, corner_size)
+local function note(name, corner_icon, corner_size, vehicle)
+  vehicle = vehicle or item
   return {
     type = "nothing",
     icons = {
-      {icon = item.icon, icon_size = item.icon_size},
+      {icon = vehicle.icon, icon_size = vehicle.icon_size},
       {icon = corner_icon, icon_size = corner_size, scale = 16 / corner_size, shift = {8, 8}}
     },
     effect_description = {"technology-effect." .. name}
@@ -309,6 +400,56 @@ tuning.prerequisites = {"jet-car-retreat", "jet-car-storm-charging", "jet-car-pl
 tuning.unit.count_formula = "2^(L-1)*1000"
 tuning.max_level = "infinite"
 tuning.upgrade = true
+
+-- The jet tank itself, for after the spidertron, and its own weapon upgrades. It shares all
+-- the jet car's upgrades.
+
+-- All the science packs that these technologies use, one of each.
+local function packs_of_all(names)
+  local packs, seen = {}, {}
+  for _, name in pairs(names) do
+    for _, pack in pairs(packs_of(name)) do
+      if not seen[pack[1]] then
+        seen[pack[1]] = true
+        table.insert(packs, table.deepcopy(pack))
+      end
+    end
+  end
+  return packs
+end
+
+local tank_technology = {
+  type = "technology",
+  name = "jet-tank",
+  icon = GRAPHICS .. "jet-tank-technology.png",
+  icon_size = 256,
+  prerequisites = {"jet-car", "tank", "spidertron", "metallurgic-science-pack"},
+  effects = {{type = "unlock-recipe", recipe = "jet-tank"}},
+  unit = {
+    count = 10000,
+    ingredients = packs_of_all({"jet-car", "spidertron", "artillery"}), -- artillery has the metallurgic pack
+    time = 60
+  }
+}
+data:extend({tank_technology})
+
+for name, add in pairs({
+  ["jet-tank-rocket"] = {needs = "rocket-turret", corner = "rocketry", count = 2000},
+  ["jet-tank-artillery"] = {needs = "artillery", corner = "artillery", count = 5000}
+}) do
+  local corner = data.raw["technology"][add.corner]
+  data:extend({{
+    type = "technology",
+    name = name,
+    icons = {
+      {icon = tank_technology.icon, icon_size = tank_technology.icon_size},
+      {icon = corner.icon, icon_size = corner.icon_size, scale = 0.25, shift = {32, 32}}
+    },
+    prerequisites = {"jet-tank", add.needs},
+    effects = {note(name, corner.icon, corner.icon_size, tank_item)},
+    unit = {count = add.count, ingredients = table.deepcopy(tank_technology.unit.ingredients), time = 60}
+  }})
+end
 
 -- Autonomous targeting: base game gun turrets, invisible and untouchable, that
 -- control.lua keeps on top of the car, one for each of its guns.
@@ -371,6 +512,45 @@ tesla_turret.name = "jet-car-tesla-turret"
 tesla_turret.attack_parameters = table.deepcopy(data.raw["gun"]["teslagun"].attack_parameters)
 
 data:extend({turret, railgun_turret, railgun_round, tesla_turret})
+
+-- The jet tank's other guns. data-final-fixes.lua makes the rounds they fire.
+for name, gun in pairs({
+  ["jet-tank-machine-gun-turret"] = "tank-machine-gun",
+  ["jet-tank-cannon-turret"] = "tank-cannon",
+  ["jet-tank-flamethrower-turret"] = "jet-tank-flamethrower",
+  ["jet-tank-shotgun-turret"] = "combat-shotgun",
+  ["jet-tank-rocket-turret"] = "rocket-launcher"
+}) do
+  local tank_turret = table.deepcopy(turret)
+  tank_turret.name = name
+  tank_turret.localised_name = {"entity-name.jet-tank"}
+  tank_turret.icon = tank_item.icon
+  tank_turret.icon_size = tank_item.icon_size
+  tank_turret.attack_parameters = table.deepcopy(data.raw["gun"][gun].attack_parameters)
+  data:extend({tank_turret})
+end
+-- Rockets that explode close by would hit the tank too, so keep the rocket turret's distance.
+data.raw["ammo-turret"]["jet-tank-rocket-turret"].attack_parameters.min_range =
+  data.raw["ammo-turret"]["rocket-turret"].attack_parameters.min_range
+
+local artillery = table.deepcopy(data.raw["artillery-turret"]["artillery-turret"])
+artillery.name = "jet-tank-artillery-turret"
+artillery.localised_name = {"entity-name.jet-tank"}
+artillery.icon = tank_item.icon
+artillery.icon_size = tank_item.icon_size
+for _, field in pairs({
+  "hidden", "flags", "selectable_in_game", "collision_mask", "is_military_target", "alert_when_attacking"
+}) do
+  artillery[field] = table.deepcopy(turret[field])
+end
+for _, field in pairs({
+  "minable", "fast_replaceable_group", "next_upgrade", "corpse", "dying_explosion", "heating_energy",
+  "circuit_connector", "circuit_wire_max_distance", "water_reflection", "base_picture", "base_shift",
+  "cannon_barrel_pictures", "cannon_base_pictures", "drawing_box_vertical_extension", "rotating_sound"
+}) do
+  artillery[field] = nil
+end
+data:extend({artillery})
 
 -- Remote control: the game's own spidertron remote. It only works on spidertrons, so each
 -- car has a hidden one that control.lua keeps in the same place. The remote selects and
@@ -439,9 +619,18 @@ local shortcut = table.deepcopy(data.raw["shortcut"]["give-spidertron-remote"])
 shortcut.name = "jet-car-remote"
 shortcut.localised_name = {"shortcut-name.jet-car-remote"}
 shortcut.technology_to_unlock = "jet-car-remote"
-shortcut.icon = GRAPHICS .. "shortcut-56.png"
+shortcut.icon = GRAPHICS .. "jet-car-shortcut-56.png"
 shortcut.icon_size = 56
-shortcut.small_icon = GRAPHICS .. "shortcut-24.png"
+shortcut.small_icon = GRAPHICS .. "jet-car-shortcut-24.png"
 shortcut.small_icon_size = 24
 
-data:extend({remote_technology, pilot_leg, pilot, shortcut})
+local tank_pilot = table.deepcopy(pilot)
+tank_pilot.name = "jet-tank-pilot"
+tank_pilot.localised_name = {"entity-name.jet-tank"}
+tank_pilot.icon = tank_item.icon
+tank_pilot.icon_size = tank_item.icon_size
+tank_pilot.minimap_representation = tank.minimap_representation
+tank_pilot.selected_minimap_representation = tank.selected_minimap_representation
+tank_pilot.selection_box = tank.selection_box
+
+data:extend({remote_technology, pilot_leg, pilot, tank_pilot, shortcut})

@@ -34,3 +34,43 @@ for item_type in pairs(defines.prototypes.item) do
 end
 reactor.fuel_acceleration_multiplier = acceleration
 reactor.fuel_top_speed_multiplier = top_speed
+
+-- The jet tank's hidden turrets sit on top of it, so a shell or pellet would hit the tank on
+-- its way out. Automatic shots use copies of these rounds that fly past the player's own
+-- things. control.lua trades the normal ammo for them as it loads the turrets.
+
+local function fly_past_friends(ammo_types)
+  local found = false
+  local function visit(part)
+    if type(part) ~= "table" then return end
+    if part.type == "projectile" and data.raw["projectile"][part.projectile] then
+      local name = "jet-tank-" .. part.projectile
+      if not data.raw["projectile"][name] then
+        local projectile = table.deepcopy(data.raw["projectile"][part.projectile])
+        projectile.name = name
+        projectile.hidden = true
+        projectile.force_condition = "not-friend"
+        data:extend({projectile})
+      end
+      part.projectile = name
+      found = true
+      return
+    end
+    for _, inner in pairs(part) do visit(inner) end
+  end
+  visit(ammo_types)
+  return found
+end
+
+local rounds = {}
+for _, ammo in pairs(data.raw["ammo"]) do
+  if not ammo.hidden and (ammo.ammo_category == "cannon-shell" or ammo.ammo_category == "shotgun-shell") then
+    local round = table.deepcopy(ammo)
+    round.name = "jet-tank-round-" .. ammo.name
+    round.localised_name = ammo.localised_name or {"item-name." .. ammo.name}
+    round.hidden = true
+    round.auto_recycle = false
+    if fly_past_friends(round.ammo_type) then table.insert(rounds, round) end
+  end
+end
+if rounds[1] then data:extend(rounds) end

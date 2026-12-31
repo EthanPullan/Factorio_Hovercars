@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.10.0
+Date: 2026-12-31
+  Major Features:
+    - The jet tank: a flying tank for after the spidertron, with 4000 health, 80 slots and a 6x8 equipment grid.
+    - Besides its cannon, machine gun and flamethrower, it can carry a combat shotgun, rocket launcher, railgun, tesla gun and artillery turret, all at the same time.
+    - All the jet car's upgrades also work on the jet tank. The rocket launcher and the artillery turret have their own research.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.16
 Date: 2026-12-31
   Graphics:
