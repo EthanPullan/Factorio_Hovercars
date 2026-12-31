@@ -252,13 +252,14 @@ local function add_versions(vehicle)
 end
 add_versions(car)
 
--- The jet tank. It carries the tank's three guns, and every other weapon in the game can
--- be added, all at the same time.
+-- The jet tank. It has the tank's cannon and flamethrower, a combat shotgun in place of the
+-- machine gun, and slots to add a railgun and a tesla gun. Research puts artillery on it.
 
 local tank = table.deepcopy(data.raw["car"]["tank"])
 make_flying(tank, "jet-tank")
 tank.max_health = 4000
 tank.inventory_size = 80
+tank.equipment_grid = "spidertron-equipment-grid"
 tank.consumption = "1500kW" -- about 75 km/h on coal
 tank.friction_force = tank.friction_force * 1.25
 tank.braking_force = tank.braking_force * 1.4
@@ -270,7 +271,7 @@ local flamethrower = table.deepcopy(data.raw["gun"]["tank-flamethrower"])
 flamethrower.name = "jet-tank-flamethrower"
 flamethrower.localised_name = {"item-name.tank-flamethrower"}
 flamethrower.attack_parameters.range = data.raw["gun"]["flamethrower"].attack_parameters.range
-tank.guns = {"tank-cannon", "tank-machine-gun", flamethrower.name}
+tank.guns = {"tank-cannon", "combat-shotgun", flamethrower.name}
 -- The gun's shadow turns with the turret, so it is a picture of its own.
 local gun_shadow
 for _, layer in pairs(tank.turret_animation.layers) do
@@ -321,12 +322,10 @@ table.insert(tank_recipe.ingredients, {type = "item", name = "tank", amount = 1}
 data:extend({flamethrower, tank, gun_shadow, tank_rings, tank_item, tank_recipe})
 
 -- One version for each set of added weapons and each quality, named in this order:
---   jet-tank-version [-shotgun] [-rocket] [-railgun] [-tesla] [-artillery] [-quality]
+--   jet-tank-version [-railgun] [-tesla] [-artillery] [-quality]
 -- A gun with a quality of its own would need far too many more, so on the jet tank that
 -- only counts for automatic targeting.
 local added_guns = {
-  {key = "shotgun", gun = "combat-shotgun"},
-  {key = "rocket", gun = "rocket-launcher"},
   {key = "railgun", gun = "railgun"},
   {key = "tesla", gun = "teslagun"},
   {key = "artillery", gun = "artillery-wagon-cannon"}
@@ -346,6 +345,8 @@ for set = 0, 2 ^ #added_guns - 1 do
     local name = "jet-tank-version" .. suffix
     if quality.level > 0 then name = name .. "-" .. quality.name end
     add_version(flying_tank, name, guns, trunk_size(tank, quality))
+    -- Artillery costs no gun, so this one can be in a blueprint.
+    if suffix == "-artillery" then data.raw["car"][name].flags = tank.flags end
   end
 end
 
@@ -410,7 +411,7 @@ tuning.unit.count_formula = "2^(L-1)*1000"
 tuning.max_level = "infinite"
 tuning.upgrade = true
 
--- The jet tank itself, for after the spidertron, and its own weapon upgrades. It shares all
+-- The jet tank itself, for after the spidertron, and its own artillery upgrade. It shares all
 -- the jet car's upgrades.
 
 -- All the science packs that these technologies use, one of each.
@@ -442,23 +443,18 @@ local tank_technology = {
 }
 data:extend({tank_technology})
 
-for name, add in pairs({
-  ["jet-tank-rocket"] = {needs = "rocket-turret", corner = "rocketry", count = 2000},
-  ["jet-tank-artillery"] = {needs = "artillery", corner = "artillery", count = 5000}
-}) do
-  local corner = data.raw["technology"][add.corner]
-  data:extend({{
-    type = "technology",
-    name = name,
-    icons = {
-      {icon = tank_technology.icon, icon_size = tank_technology.icon_size},
-      {icon = corner.icon, icon_size = corner.icon_size, scale = 0.25, shift = {32, 32}}
-    },
-    prerequisites = {"jet-tank", add.needs},
-    effects = {note(name, corner.icon, corner.icon_size, tank_item)},
-    unit = {count = add.count, ingredients = table.deepcopy(tank_technology.unit.ingredients), time = 60}
-  }})
-end
+local artillery_technology = data.raw["technology"]["artillery"]
+data:extend({{
+  type = "technology",
+  name = "jet-tank-artillery",
+  icons = {
+    {icon = tank_technology.icon, icon_size = tank_technology.icon_size},
+    {icon = artillery_technology.icon, icon_size = artillery_technology.icon_size, scale = 0.25, shift = {32, 32}}
+  },
+  prerequisites = {"jet-tank", "artillery"},
+  effects = {note("jet-tank-artillery", artillery_technology.icon, artillery_technology.icon_size, tank_item)},
+  unit = {count = 5000, ingredients = table.deepcopy(tank_technology.unit.ingredients), time = 60}
+}})
 
 -- Autonomous targeting: base game gun turrets, invisible and untouchable, that
 -- control.lua keeps on top of the car, one for each of its guns.
@@ -524,11 +520,9 @@ data:extend({turret, railgun_turret, railgun_round, tesla_turret})
 
 -- The jet tank's other guns. data-final-fixes.lua makes the rounds they fire.
 for name, gun in pairs({
-  ["jet-tank-machine-gun-turret"] = "tank-machine-gun",
   ["jet-tank-cannon-turret"] = "tank-cannon",
   ["jet-tank-flamethrower-turret"] = "jet-tank-flamethrower",
-  ["jet-tank-shotgun-turret"] = "combat-shotgun",
-  ["jet-tank-rocket-turret"] = "rocket-launcher"
+  ["jet-tank-shotgun-turret"] = "combat-shotgun"
 }) do
   local tank_turret = table.deepcopy(turret)
   tank_turret.name = name
@@ -538,9 +532,6 @@ for name, gun in pairs({
   tank_turret.attack_parameters = table.deepcopy(data.raw["gun"][gun].attack_parameters)
   data:extend({tank_turret})
 end
--- Rockets that explode close by would hit the tank too, so keep the rocket turret's distance.
-data.raw["ammo-turret"]["jet-tank-rocket-turret"].attack_parameters.min_range =
-  data.raw["ammo-turret"]["rocket-turret"].attack_parameters.min_range
 
 local artillery = table.deepcopy(data.raw["artillery-turret"]["artillery-turret"])
 artillery.name = "jet-tank-artillery-turret"

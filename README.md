@@ -29,9 +29,9 @@ The recipe is mech armor's ingredients plus a car.
 
 The same flight for the tank, for after the spidertron.
 
-- **Every weapon at once:** next to its cannon, machine gun and flamethrower, add a combat shotgun, rocket launcher, railgun, tesla gun and artillery turret in its window.
+- **Six weapons at once:** next to its cannon, combat shotgun and flamethrower, add a railgun and a tesla gun in its window. Research adds artillery, which only fires when parked.
 - **Tough:** 4000 health and the tank's own resistances.
-- **Carries more:** 80 slots and a 6x8 equipment grid.
+- **Carries more:** 80 slots and a 10x6 equipment grid, like the spidertron.
 - **Slower than the jet car:** about 75 km/h on coal, against 105.
 - **Shares the jet car's upgrades:** research each one once.
 
@@ -52,8 +52,7 @@ The recipe is mech armor's ingredients plus 200 tungsten plates and a tank. An a
 | **Auto retreat** | An empty car flies home, or to the spawn point, when badly damaged | Remote control | 1000 |
 | **Engine tuning** | 3.5% more top speed for each level, without end | Auto retreat, storm charging, tungsten plating | 1000, doubling each level |
 | **Jet tank** | The tank itself | Tank, spidertron, metallurgic science pack | 10000 |
-| **Jet tank rocket launcher** | A rocket launcher fits on the jet tank | Jet tank, rocket turret | 2000 |
-| **Jet tank artillery** | An artillery turret fits on the jet tank | Jet tank, artillery | 5000 |
+| **Jet tank artillery** | Artillery on every jet tank; only fires when parked | Jet tank, artillery | 5000 |
 
 Every upgrade needs the jet car first, and applies to all your jet cars and jet tanks once researched.
 

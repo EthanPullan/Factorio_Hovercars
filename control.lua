@@ -40,8 +40,9 @@ local CHECK_TICKS = 10 -- how often to reload, and to look for new fuel and engi
 -- The guns of each vehicle, in the order of its ammo slots, for ammo of this `category`.
 -- `weapon` is the item that adds the gun in weapon slot `fit`, once `technology` is
 -- researched, if it needs any. The turret fires `round` in place of `item`, or a round named
--- after the ammo with `round_prefix` (see data.lua). `never` lists ammo that is only fired by
--- hand. `auto` is the checkbox's starting state. `icon` is for guns that can't be taken out.
+-- after the ammo with `round_prefix` (see data.lua). A gun with `unlocked_by` is on every
+-- vehicle once that is researched. `parked` guns only fire while the vehicle is on the
+-- ground. `auto` is the checkbox's starting state. `icon` is for guns that can't be taken out.
 local CAR_GUNS = {
   {key = "machine-gun", category = "bullet", icon = "vehicle-machine-gun", turret = "jet-car-turret", auto = true},
   {
@@ -71,33 +72,25 @@ local TANK_GUNS = {
     round_prefix = "jet-tank-round-", auto = false
   },
   {
-    key = "machine-gun", category = "bullet", icon = "tank-machine-gun", turret = "jet-tank-machine-gun-turret",
-    auto = true
+    key = "shotgun", category = "shotgun-shell", icon = "combat-shotgun", turret = "jet-tank-shotgun-turret",
+    round_prefix = "jet-tank-round-", auto = true
   },
   {
     key = "flamethrower", category = "flamethrower", icon = "tank-flamethrower",
     turret = "jet-tank-flamethrower-turret", auto = false
   },
   {
-    key = "shotgun", fit = 1, category = "shotgun-shell", weapon = "combat-shotgun",
-    turret = "jet-tank-shotgun-turret", round_prefix = "jet-tank-round-", auto = false
-  },
-  {
-    key = "rocket", fit = 2, category = "rocket", weapon = "rocket-launcher", technology = "jet-tank-rocket",
-    turret = "jet-tank-rocket-turret", never = {["atomic-bomb"] = true, ["capture-robot-rocket"] = true},
-    auto = false
-  },
-  {
-    key = "railgun", fit = 3, category = "railgun", weapon = "railgun", technology = "jet-car-railgun",
+    key = "railgun", fit = 1, category = "railgun", weapon = "railgun", technology = "jet-car-railgun",
     turret = "jet-car-railgun-turret", item = "railgun-ammo", round = "jet-car-railgun-round", auto = false
   },
   {
-    key = "tesla", fit = 4, category = "tesla", weapon = "teslagun", technology = "jet-car-tesla",
+    key = "tesla", fit = 2, category = "tesla", weapon = "teslagun", technology = "jet-car-tesla",
     turret = "jet-car-tesla-turret", auto = false
   },
   {
-    key = "artillery", fit = 5, category = "artillery-shell", weapon = "artillery-turret",
-    technology = "jet-tank-artillery", turret = "jet-tank-artillery-turret", auto = false
+    key = "artillery", category = "artillery-shell", icon = "artillery-turret", unlocked_by = "jet-tank-artillery",
+    turret = "jet-tank-artillery-turret", parked = true,
+    auto = false
   }
 }
 -- What differs between the jet vehicles, by the name of their item. Their versions' names
@@ -195,6 +188,7 @@ local FLAME_TICKS = 3 -- each picture of the flame stays this long
 local PARTS_LAYER = "air-entity-info-icon"
 local LANDING_CHECK_TICKS = 15
 local STOPPED = 0.001 -- tiles per tick
+local HINT_TICKS = 60 -- how often at most to say that a gun needs a parked vehicle
 local SPEED_PER_LEVEL = 0.1 -- extra top speed for each quality level
 local TUNING_TECHNOLOGY = "jet-car-engine-tuning"
 local SPEED_PER_TUNING = 0.035 -- extra top speed for each level of that research
@@ -221,6 +215,7 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   health (as of the last tick, or the last hit in this one),
 --   home ({surface index, x, y}), retreat (checkbox state), retreated (whether it has
 --   since its health was last above the limit), retreating (while it does),
+--   next_hint (tick from which to say again that a gun needs a parked vehicle),
 --   next_retreat (tick from which it may again), last_health (as of the last tick),
 --   pilot (its hidden spidertron, once the remote is researched), and
 --   route (list of positions, with `retreat` set on the way home) while the car is
@@ -240,7 +235,7 @@ local function is_researched(force, technology)
 end
 
 local function has_gun(car, gun)
-  return not gun.weapon or car.name:find("-" .. gun.key, 1, true) ~= nil
+  return not (gun.weapon or gun.unlocked_by) or car.name:find("-" .. gun.key, 1, true) ~= nil
 end
 
 -- The gun in this weapon slot, if there is one.
@@ -259,13 +254,17 @@ local function added_guns(car)
   return added
 end
 
--- A gun's ammo slot. Guns the car doesn't have take up none.
-local function ammo_slot(car, gun)
+-- A gun's place among the guns that this car has.
+local function gun_index(car, gun)
   local index = 0
-  for _, other in pairs(kind_of(car).guns) do
+  for _, other in ipairs(kind_of(car).guns) do
     if has_gun(car, other) then index = index + 1 end
-    if other == gun then return car.get_inventory(defines.inventory.car_ammo)[index] end
+    if other == gun then return index end
   end
+end
+
+local function ammo_slot(car, gun)
+  return car.get_inventory(defines.inventory.car_ammo)[gun_index(car, gun)]
 end
 
 -- The quality a car's gun works at: the car's, or its own if that is better.
@@ -277,7 +276,7 @@ end
 
 -- What the hidden turret fires for this ammo, or nil if it must not.
 local function round_for(gun, ammo)
-  if gun.item and ammo ~= gun.item or gun.never and gun.never[ammo] then return end
+  if gun.item and ammo ~= gun.item then return end
   local round = gun.round or gun.round_prefix and gun.round_prefix .. ammo or ammo
   return prototypes.item[round] and round
 end
@@ -332,6 +331,11 @@ local function remove_turrets(mount)
   mount.rounds = {}
 end
 
+-- Whether the vehicle is down on the ground, not just stopped in the air.
+local function is_parked(mount)
+  return mount.height == 0 and math.abs(mount.car.speed) <= STOPPED
+end
+
 -- Whether the guns may fire by themselves now, by the two boxes the spidertron has too.
 local function may_target(mount)
   local car = mount.car
@@ -352,8 +356,8 @@ local function update_turret(mount, gun)
     if fired > 0 and slot.valid_for_read then take_rounds(slot, fired) end
   end
 
-  if not mount.auto[gun.key] or not may_target(mount) or not slot or not slot.valid_for_read
-    or not round_for(gun, slot.name) or not is_researched(car.force, TARGETING_TECHNOLOGY) then
+  if not mount.auto[gun.key] or gun.parked and not is_parked(mount) or not may_target(mount)
+    or not slot or not slot.valid_for_read or not round_for(gun, slot.name) or not is_researched(car.force, TARGETING_TECHNOLOGY) then
     if turret and turret.valid then turret.destroy() end
     mount.turrets[gun.key] = nil
     return
@@ -362,7 +366,9 @@ local function update_turret(mount, gun)
   local quality = gun_quality(mount, gun)
   if turret and turret.valid and turret.quality.name ~= quality.name then turret.destroy() end
   if turret and turret.valid then
-    turret.teleport(next_position(car))
+    -- Artillery starts aiming all over again whenever it is teleported, even to the same spot.
+    local at, to = turret.position, next_position(car)
+    if at.x ~= to.x or at.y ~= to.y then turret.teleport(to) end
   else
     turret = car.surface.create_entity{
       name = gun.turret, position = car.position, force = car.force, quality = quality
@@ -399,7 +405,7 @@ local function reload(car, gun)
       if loaded then
         fits = stack.name == slot.name and stack.quality.name == slot.quality.name
       else
-        fits = stack.prototype.ammo_category.name == gun.category and not (gun.never and gun.never[stack.name])
+        fits = stack.prototype.ammo_category.name == gun.category
       end
       if fits then
         slot.transfer_stack(stack)
@@ -428,6 +434,27 @@ end
 
 local function is_shooting(occupant)
   return occupant and occupant.shooting_state.state ~= defines.shooting.not_shooting
+end
+
+-- Stops whoever fires a gun by hand that needs the vehicle to be parked.
+local function hold_fire(mount, tick)
+  local car = mount.car
+  for _, gun in ipairs(kind_of(car).guns) do
+    if gun.parked and has_gun(car, gun) and not is_parked(mount) and car.selected_gun_index == gun_index(car, gun) then
+      for _, occupant in pairs({car.get_driver() or false, car.get_passenger() or false}) do
+        if occupant and is_shooting(occupant) then
+          occupant.shooting_state = {
+            state = defines.shooting.not_shooting, position = occupant.shooting_state.position
+          }
+          local player = occupant.object_name == "LuaPlayer" and occupant or occupant.player
+          if player and tick >= (mount.next_hint or 0) then
+            mount.next_hint = tick + HINT_TICKS
+            player.create_local_flying_text{text = {"jet-car-gui.not-parked"}, position = car.position}
+          end
+        end
+      end
+    end
+  end
 end
 
 local function aim_visible_gun(car, target)
@@ -1010,9 +1037,13 @@ local function move_contents(from, to)
   -- Ammo goes with its gun, which may have moved to another slot. use_weapon_slot has
   -- already taken out what belongs to a gun that is leaving.
   for _, gun in pairs(kind_of(from).guns) do
-    if has_gun(from, gun) and has_gun(to, gun) then
-      local old = ammo_slot(from, gun)
-      if old.valid_for_read then ammo_slot(to, gun).swap_stack(old) end
+    local old = has_gun(from, gun) and ammo_slot(from, gun)
+    if old and old.valid_for_read then
+      if has_gun(to, gun) then
+        ammo_slot(to, gun).swap_stack(old)
+      else -- its research was undone
+        to.get_inventory(defines.inventory.car_trunk).insert(old)
+      end
     end
   end
 
@@ -1136,7 +1167,9 @@ local function use_weapon_slot(player, mount, fit)
   end
   local guns = {}
   for _, gun in pairs(kind_of(car).guns) do
-    if gun == new or gun ~= old and gun.weapon and has_gun(car, gun) then table.insert(guns, gun) end
+    if gun == new or gun ~= old and has_gun(car, gun) and (gun.weapon or gun.unlocked_by) then
+      table.insert(guns, gun)
+    end
   end
   local qualities = mount.weapon_qualities
   local old_quality = old and qualities[old.key]
@@ -1157,6 +1190,17 @@ local function use_weapon_slot(player, mount, fit)
   if swapped == car then player.opened = car end -- same kind of gun: only redraw the panel
 end
 
+-- The guns that this car's version should have: `added` ones, and those that research puts on
+-- every vehicle of its kind.
+local function version_guns(car, added)
+  local wanted, guns = {}, {}
+  for _, gun in pairs(added) do wanted[gun] = true end
+  for _, gun in ipairs(kind_of(car).guns) do
+    if wanted[gun] or gun.unlocked_by and is_researched(car.force, gun.unlocked_by) then table.insert(guns, gun) end
+  end
+  return guns
+end
+
 local function set_up_version(car)
   local mount = storage.mounts[car.unit_number]
   local guns = added_guns(car)
@@ -1165,7 +1209,7 @@ local function set_up_version(car)
     mount.weapon_qualities = guns[1] and {[guns[1].key] = mount.weapon_quality}
     mount.weapon_quality = nil
   end
-  set_up(swap(car, version_with(car, guns, mount and mount.weapon_qualities or {})))
+  set_up(swap(car, version_with(car, version_guns(car, guns), mount and mount.weapon_qualities or {})))
 end
 
 local function set_up_all()
@@ -1184,6 +1228,21 @@ local function set_up_all()
     end
   end
 end
+
+-- Research can put a gun on every vehicle of a kind.
+local function on_research_changed(event)
+  local cars = {}
+  for _, mount in pairs(storage.mounts) do
+    if mount.car.valid and mount.car.force == event.research.force then
+      for _, gun in pairs(kind_of(mount.car).guns) do
+        if gun.unlocked_by == event.research.name then table.insert(cars, mount.car) end
+      end
+    end
+  end
+  for _, car in pairs(cars) do set_up_version(car) end
+end
+script.on_event(defines.events.on_research_finished, on_research_changed)
+script.on_event(defines.events.on_research_reversed, on_research_changed)
 
 script.on_init(set_up_all)
 script.on_configuration_changed(set_up_all)
@@ -1220,6 +1279,7 @@ script.on_event(defines.events.on_tick, function(event)
         local turret = update_turret(mount, gun)
         if turret and turret.type ~= "artillery-turret" then target = target or turret.shooting_target end
       end
+      hold_fire(mount, event.tick)
       aim_visible_gun(car, target)
     end
   end
@@ -1329,7 +1389,7 @@ script.on_event(defines.events.on_gui_opened, function(event)
   local columns, slots = {}, {}
   for _, gun in ipairs(kind_of(car).guns) do
     if not gun.fit then
-      table.insert(columns, {gun = gun})
+      if has_gun(car, gun) then table.insert(columns, {gun = gun}) end
     elseif not slots[gun.fit] then
       slots[gun.fit] = true
       table.insert(columns, {fit = gun.fit, gun = gun_in(car, gun.fit), empty = gun})
