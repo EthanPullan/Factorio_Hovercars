@@ -42,6 +42,18 @@ About 7 minutes on 4 cores with three jobs in parallel. `graphics/jet-tank-sheet
 has the sizes, shifts and the two nozzle positions. The B, C and `one` jobs are the looks
 that were not picked.
 
+### Artillery gun
+A gun that rises out of the turret to fire, drawn by script above the turret.
+
+    for s in 1 2 3 4 5 6 7 8 9 10 11; do
+      python gun_parts.py gun$s renders $ALL; python gun_parts.py shadow$s renders $ALL
+    done
+    python gun_fx.py ../graphics
+    python gun_sheets.py ../graphics
+
+About 9 minutes with three jobs in parallel. `graphics/jet-tank-gun-sheets.json` has the
+sizes, shifts and the muzzle's position.
+
 ## Pictures for the mod page
 `python publish.py` puts the finished sheets together into the shortcut icons
 and the README's pictures in `docs/images/`. It needs `CAR_DIR`, but not Blender.
