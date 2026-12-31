@@ -1,4 +1,23 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.9.15
+Date: 2026-12-31
+  Features:
+    - The fusion drive also powers the equipment grid like a portable fusion reactor of the car's quality, whatever fuel is in the slot.
+    - The remote also moves a car with someone inside. The driver takes over by steering. Auto retreat still needs an empty car.
+  Bugfixes:
+    - Jet cars from before version 0.9.14 only joined the logistic network after moving.
+    - The hidden guns' ammo symbol trailed behind a fast car. Their shots now also start at the car.
+---------------------------------------------------------------------------------------------------
+Version: 0.9.14
+Date: 2026-12-31
+  Features:
+    - Jet cars have a Logistics tab with requests and trash slots, like the spidertron.
+    - Automatic targeting can be switched off with or without a gunner in the car, like the spidertron's.
+  Changes:
+    - The panel next to the car's window looks like the rest of the window.
+  Bugfixes:
+    - A car that never had a colour showed as black in its window. It now takes its owner's colour.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.12
 Date: 2026-12-30
   Changes:

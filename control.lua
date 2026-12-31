@@ -61,6 +61,9 @@ local GUNS = {
   }
 }
 local WEAPON_SLOT = PANEL .. "-weapon"
+local GUNNER_BOXES = {
+  {name = "without-gunner", key = "without_gunner"}, {name = "with-gunner", key = "with_gunner"}
+}
 
 local PLATING_TECHNOLOGY = "jet-car-plating"
 local PLATING = 0.6 -- share of physical damage it stops
@@ -81,6 +84,8 @@ local RETREAT = PANEL .. "-retreat"
 
 local FUSION_TECHNOLOGY = "jet-car-fusion"
 local FUSION_REACTOR = "jet-car-fusion-reactor"
+local GRID_REACTOR = "fusion-reactor-equipment" -- the drive gives the grid as much power as this
+local GRID_TICKS = 5 -- how often; an exoskeleton only holds enough for 10
 
 local FLIGHT_TICKS = 30 -- time to land or take off
 local SHADOW_IN_FLIGHT = {x = 0.6, y = 0.9} -- tiles away from the landed shadow
@@ -127,7 +132,8 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   shadow, gear, gear_mask, rings, flame (render objects),
 --   fuel (that the flame is for, false for none),
 --   reactor (whether it is in the fuel slot, nil before the research),
---   auto (gun key -> checkbox state), turrets (gun key -> turret entity),
+--   auto (gun key -> checkbox state), with_gunner and without_gunner (the same),
+--   turrets (gun key -> turret entity),
 --   rounds (gun key -> rounds that turret held after it was last loaded),
 --   weapon_quality (of the gun in the weapon slot),
 --   health (as of the last tick, or the last hit in this one),
@@ -178,6 +184,13 @@ local function give(player, stack)
   end
 end
 
+-- Where the car will be once it has moved this tick, which it does after this script ran.
+-- What the script moves along goes there, or it would trail behind a fast car.
+local function next_position(car)
+  local angle, at = car.orientation * 2 * math.pi, car.position
+  return {x = at.x + car.speed * math.sin(angle), y = at.y - car.speed * math.cos(angle)}
+end
+
 -- Turrets
 
 local function magazine_slot(turret)
@@ -209,6 +222,15 @@ local function remove_turrets(mount)
   mount.rounds = {}
 end
 
+-- Whether the guns may fire by themselves now, by the two boxes the spidertron has too.
+local function may_target(mount)
+  local car = mount.car
+  local gunner
+  if car.driver_is_gunner then gunner = car.get_driver() else gunner = car.get_passenger() end
+  if gunner then return mount.with_gunner end
+  return mount.without_gunner
+end
+
 -- Keeps a gun's turret on the car, loaded with copies of the ammo in the car's slot. What
 -- the turret fires is taken from the slot, so the slot always shows all the ammo there is.
 -- A turret with no ammo would flash the game's warning, so without ammo there is none.
@@ -220,7 +242,7 @@ local function update_turret(mount, gun)
     if fired > 0 and slot.valid_for_read then take_rounds(slot, fired) end
   end
 
-  if not mount.auto[gun.key] or not slot or not slot.valid_for_read
+  if not mount.auto[gun.key] or not may_target(mount) or not slot or not slot.valid_for_read
     or gun.item and slot.name ~= gun.item or not is_researched(car.force, TARGETING_TECHNOLOGY) then
     if turret and turret.valid then turret.destroy() end
     mount.turrets[gun.key] = nil
@@ -230,7 +252,7 @@ local function update_turret(mount, gun)
   local quality = gun_quality(mount, gun)
   if turret and turret.valid and turret.quality.name ~= quality.name then turret.destroy() end
   if turret and turret.valid then
-    turret.teleport(car.position)
+    turret.teleport(next_position(car))
   else
     turret = car.surface.create_entity{
       name = gun.turret, position = car.position, force = car.force, quality = quality
@@ -515,6 +537,32 @@ local function run_on_fusion(mount)
   end
 end
 
+-- Gives the grid the power a portable fusion reactor of the car's quality would. Batteries
+-- share it out by the game's own rules. Without any, each piece gets its share directly, no
+-- faster than it can take it in.
+local function power_grid(car)
+  local batteries, others = {}, {}
+  for _, equipment in pairs(car.grid.equipment) do
+    local need = equipment.type ~= "equipment-ghost" and equipment.max_energy - equipment.energy or 0
+    if equipment.type == "battery-equipment" then
+      table.insert(batteries, {equipment = equipment, need = need})
+    elseif need > 0 and equipment.prototype.energy_production == 0 then
+      local limit = equipment.prototype.energy_source.get_input_flow_limit(equipment.quality)
+      table.insert(others, {equipment = equipment, need = math.min(need, limit * GRID_TICKS)})
+    end
+  end
+
+  local takers = batteries[1] and batteries or others
+  -- What the small ones leave of their share goes to the bigger ones.
+  table.sort(takers, function(a, b) return a.need < b.need end)
+  local energy = prototypes.equipment[GRID_REACTOR].energy_production * car.quality.default_multiplier * GRID_TICKS
+  for index, taker in ipairs(takers) do
+    local given = math.min(taker.need, energy / (#takers - index + 1))
+    if given > 0 then taker.equipment.energy = taker.equipment.energy + given end
+    energy = energy - given
+  end
+end
+
 -- Add-ons
 
 local function charge_in_storm(mount)
@@ -551,6 +599,11 @@ end, {
 })
 
 -- Colour
+
+-- A car that never had a colour reports a fully transparent black.
+local function painted(color)
+  return color and (color.r > 0 or color.g > 0 or color.b > 0 or color.a > 0) and color
+end
 
 local function same_color(a, b)
   return math.abs(a.r - b.r) < 0.01 and math.abs(a.g - b.g) < 0.01 and math.abs(a.b - b.b) < 0.01
@@ -598,10 +651,17 @@ local function is_empty(car)
   return not car.get_driver() and not car.get_passenger()
 end
 
+-- Whether the driver is pressing a key to drive, which ends the trip.
+local function is_steered(car)
+  if not car.get_driver() then return false end
+  local riding, state = defines.riding, car.riding_state
+  return state.acceleration ~= riding.acceleration.nothing or state.direction ~= riding.direction.straight
+end
+
 local function follow_route(mount)
   local car, route = mount.car, mount.route
-  if not is_empty(car) then
-    mount.route = nil -- whoever got in is driving now
+  if is_steered(car) or route.retreat and not is_empty(car) then
+    mount.route = nil
     return
   end
 
@@ -702,7 +762,7 @@ end
 local function follow_pilot(mount)
   local car, pilot = mount.car, mount.pilot
   if not (pilot and pilot.valid) then return end
-  local at, to = pilot.position, car.position
+  local at, to = pilot.position, next_position(car)
   if at.x ~= to.x or at.y ~= to.y then pilot.teleport(to) end
 
   local target = pilot.follow_target
@@ -710,7 +770,7 @@ local function follow_pilot(mount)
   if not target and not route[1] then
     -- The game drops the last destination a little before the car is there.
     if mount.route and mount.route[2] then mount.route = {mount.route[#mount.route]} end
-  elseif not is_empty(car) then
+  elseif is_steered(car) then
     pilot.follow_target = nil
     pilot.autopilot_destination = nil
   elseif not target then
@@ -722,18 +782,6 @@ local function follow_pilot(mount)
     if not far then car.speed = 0 end
   end
 end
-
-script.on_event(defines.events.on_player_used_spidertron_remote, function(event)
-  local player = game.get_player(event.player_index)
-  for _, pilot in pairs(player.spidertron_remote_selection or {}) do
-    for _, mount in pairs(pilot.name == PILOT and storage.mounts or {}) do
-      if mount.pilot == pilot and mount.car.valid and not is_empty(mount.car) then
-        player.create_local_flying_text{text = {"jet-car-remote.occupied"}, create_at_cursor = true}
-        return
-      end
-    end
-  end
-end)
 
 script.on_event(defines.events.on_player_driving_changed_state, function(event)
   collect_colors()
@@ -754,11 +802,16 @@ local function set_up(car)
     if mount.auto[gun.key] == nil then mount.auto[gun.key] = gun.auto end
   end
   if mount.retreat == nil then mount.retreat = true end
+  if mount.with_gunner == nil then mount.with_gunner = true end
+  if mount.without_gunner == nil then mount.without_gunner = true end
   mount.turrets = mount.turrets or {}
   if not mount.rounds then return_magazines(mount) end
   -- The game stores a car's colour in its item, so a car placed again keeps it.
-  mount.color = mount.color or car.color or (car.last_user and car.last_user.color) or DEFAULT_COLOR
+  mount.color = painted(mount.color) or painted(car.color)
+    or car.last_user and painted(car.last_user.color) or DEFAULT_COLOR
   car.color = mount.color
+  -- A car from before it had logistics only joins the network once it moves. This counts.
+  car.teleport(car.position)
   set_speed(car)
   attach_pictures(mount)
 end
@@ -775,8 +828,33 @@ local function version_with(car, gun, weapon_quality)
   return prototypes.entity[with_quality] and with_quality or name
 end
 
+-- Copies a car's logistic requests and settings to another one.
+local function copy_logistics(from, to)
+  local old = from.get_logistic_point(defines.logistic_member_index.car_requester)
+  local new = to.get_logistic_point(defines.logistic_member_index.car_requester)
+  if not old or not new then return end
+  new.enabled = old.enabled
+  new.trash_not_requested = old.trash_not_requested
+  to.request_from_buffers = from.request_from_buffers
+  for index = new.sections_count, 1, -1 do new.remove_section(index) end
+  for _, section in pairs(old.sections) do
+    -- A group brings its own requests.
+    local copy = section.is_manual and new.add_section(section.group)
+    if copy then
+      for slot = 1, section.group == "" and section.filters_count or 0 do
+        local filter = section.get_slot(slot)
+        if filter.value then copy.set_slot(slot, filter) end
+      end
+      copy.active = section.active
+      copy.multiplier = section.multiplier
+    end
+  end
+end
+
 local function move_contents(from, to)
-  for _, inventory in pairs{defines.inventory.car_trunk, defines.inventory.car_ammo} do
+  for _, inventory in pairs{
+    defines.inventory.car_trunk, defines.inventory.car_ammo, defines.inventory.car_trash
+  } do
     local old, new = from.get_inventory(inventory), to.get_inventory(inventory)
     for slot = 1, math.min(#old, #new) do
       if inventory == defines.inventory.car_trunk then
@@ -786,6 +864,8 @@ local function move_contents(from, to)
       if old[slot].valid_for_read then new[slot].swap_stack(old[slot]) end
     end
   end
+
+  copy_logistics(from, to)
 
   local fuel, new_fuel = from.burner.inventory, to.burner.inventory
   for slot = 1, #fuel do
@@ -940,7 +1020,10 @@ script.on_event(defines.events.on_tick, function(event)
       storage.mounts[id] = nil
     else
       mount.health = car.health
-      if is_researched(car.force, FUSION_TECHNOLOGY) then run_on_fusion(mount) end
+      if is_researched(car.force, FUSION_TECHNOLOGY) then
+        run_on_fusion(mount)
+        if (event.tick + id) % GRID_TICKS == 0 then power_grid(car) end
+      end
       if (event.tick + id) % STORM_ROLL_TICKS == 0 then charge_in_storm(mount) end
       check_retreat(mount)
       follow_pilot(mount)
@@ -1057,9 +1140,17 @@ script.on_event(defines.events.on_gui_opened, function(event)
     }
   }
 
+  -- Laid out like the spidertron's window: the guns on the left, and next to them when
+  -- they fire by themselves. Each gun's own box is under it.
+  local content = panel.add{
+    type = "frame", direction = "vertical", style = "inside_shallow_frame_with_padding_and_vertical_spacing"
+  }
+  local targeting = is_researched(car.force, TARGETING_TECHNOLOGY)
+  local top = content.add{type = "flow", direction = "horizontal"}
+  local guns = top.add{type = "table", column_count = 2}
   local fitted = fitted_gun(car)
-  panel.add{type = "label", caption = {"jet-car-gui.weapon"}, style = "caption_label"}
-  panel.add{
+  guns.add{type = "sprite", sprite = "item/vehicle-machine-gun", tooltip = {"jet-car-gui.machine-gun"}}
+  guns.add{
     type = "sprite-button",
     name = WEAPON_SLOT,
     style = "slot_button",
@@ -1067,13 +1158,37 @@ script.on_event(defines.events.on_gui_opened, function(event)
     quality = fitted and (mount.weapon_quality or "normal") or nil,
     tooltip = {"jet-car-gui.weapon-tooltip"}
   }
+  if targeting then
+    for _, gun in pairs(GUNS) do
+      if has_gun(car, gun) then
+        guns.add{
+          type = "checkbox",
+          name = PANEL .. "-" .. gun.key,
+          tooltip = {"jet-car-gui." .. gun.key .. "-tooltip"},
+          state = mount.auto[gun.key]
+        }
+      end
+    end
+    local when = top.add{type = "flow", direction = "vertical"}
+    when.style.left_margin = 24
+    when.add{type = "label", caption = {"jet-car-gui.auto-targeting"}}
+    for _, box in pairs(GUNNER_BOXES) do
+      when.add{
+        type = "checkbox",
+        name = PANEL .. "-" .. box.name,
+        caption = {"jet-car-gui." .. box.name},
+        state = mount[box.key]
+      }
+    end
+  end
 
-  panel.add{type = "label", caption = {"jet-car-gui.color"}, style = "caption_label"}
-  local swatch = panel.add{type = "progressbar", name = SWATCH, value = 1}
+  content.add{type = "line"}
+  content.add{type = "label", caption = {"jet-car-gui.color"}}
+  local swatch = content.add{type = "progressbar", name = SWATCH, value = 1}
   swatch.style.color = solid(mount.color)
   for _, channel in pairs(CHANNELS) do
-    panel.add{type = "label", caption = {"jet-car-gui." .. channel.name}}
-    panel.add{
+    content.add{type = "label", caption = {"jet-car-gui." .. channel.name}}
+    content.add{
       type = "slider",
       name = PANEL .. "-" .. channel.name,
       minimum_value = 0,
@@ -1084,30 +1199,17 @@ script.on_event(defines.events.on_gui_opened, function(event)
   end
 
   if is_researched(car.force, RETREAT_TECHNOLOGY) then
-    panel.add{type = "label", caption = {"jet-car-gui.auto-retreat"}, style = "caption_label"}
-    panel.add{
+    content.add{type = "line"}
+    content.add{type = "label", caption = {"jet-car-gui.auto-retreat"}}
+    content.add{
       type = "checkbox",
       name = RETREAT,
       caption = {"jet-car-gui.retreat"},
       tooltip = {"jet-car-gui.retreat-tooltip"},
       state = mount.retreat
     }
-    panel.add{type = "label", name = HOME, caption = home_text(mount)}
-    panel.add{type = "button", name = HOME_BUTTON, caption = {"jet-car-gui.set-home"}}
-  end
-
-  if not is_researched(car.force, TARGETING_TECHNOLOGY) then return end
-  panel.add{type = "label", caption = {"jet-car-gui.auto-fire"}, style = "caption_label"}
-  for _, gun in pairs(GUNS) do
-    if has_gun(car, gun) then
-      panel.add{
-        type = "checkbox",
-        name = PANEL .. "-" .. gun.key,
-        caption = {"jet-car-gui." .. gun.key},
-        tooltip = {"jet-car-gui." .. gun.key .. "-tooltip"},
-        state = mount.auto[gun.key]
-      }
-    end
+    content.add{type = "label", name = HOME, caption = home_text(mount)}
+    content.add{type = "button", name = HOME_BUTTON, caption = {"jet-car-gui.set-home"}}
   end
 end)
 
@@ -1143,6 +1245,13 @@ script.on_event(defines.events.on_gui_checked_state_changed, function(event)
     local mount = opened_mount(event.player_index)
     if mount then mount.retreat = event.element.state end
     return
+  end
+  for _, box in pairs(GUNNER_BOXES) do
+    if event.element.name == PANEL .. "-" .. box.name then
+      local mount = opened_mount(event.player_index)
+      if mount then mount[box.key] = event.element.state end
+      return
+    end
   end
   for _, gun in pairs(GUNS) do
     if event.element.name == PANEL .. "-" .. gun.key then
