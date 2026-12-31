@@ -74,3 +74,21 @@ for _, ammo in pairs(data.raw["ammo"]) do
   end
 end
 if rounds[1] then data:extend(rounds) end
+
+-- Tells control.lua about each artillery shot, for the jet tank's effects.
+for _, ammo in pairs(data.raw["ammo"]) do
+  if ammo.ammo_category == "artillery-shell" then
+    local function add_event(part)
+      if type(part) ~= "table" then return end
+      if part.type == "artillery" and part.projectile then
+        local effects = part.source_effects or {}
+        if effects.type then effects = {effects} end
+        table.insert(effects, {type = "script", effect_id = "jet-tank-artillery"}) -- last, after the game's own flash
+        part.source_effects = effects
+        return
+      end
+      for _, inner in pairs(part) do add_event(inner) end
+    end
+    add_event(ammo.ammo_type)
+  end
+end

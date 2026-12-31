@@ -283,6 +283,14 @@ gun_shadow.frame_count = gun_shadow.direction_count
 gun_shadow.direction_count = nil
 split_off_shadow(tank)
 
+-- Its artillery rises out of the turret to fire, so a shot leaves half a second after it is
+-- ordered. That time comes off the reload, which starts after the shot.
+local tank_artillery = table.deepcopy(data.raw["gun"]["artillery-wagon-cannon"])
+tank_artillery.name = "jet-tank-artillery"
+tank_artillery.localised_name = {"item-name.artillery-wagon-cannon"}
+tank_artillery.attack_parameters.warmup = 30 -- ARTILLERY_WARMUP in control.lua
+tank_artillery.attack_parameters.cooldown = tank_artillery.attack_parameters.cooldown - 30
+
 -- The script draws the body below the turret, so that the tracks can fold under it. This
 -- picture is only for the tank in the player's hand; the versions have none.
 local tank_hull = sheet("jet-tank-hull", 270, 214, util.by_pixel(0, -10))
@@ -319,7 +327,7 @@ tank_recipe.results = {{type = "item", name = "jet-tank", amount = 1}}
 table.insert(tank_recipe.ingredients, {type = "item", name = "tungsten-plate", amount = 200})
 table.insert(tank_recipe.ingredients, {type = "item", name = "tank", amount = 1})
 
-data:extend({flamethrower, tank, gun_shadow, tank_rings, tank_item, tank_recipe})
+data:extend({flamethrower, tank_artillery, tank, gun_shadow, tank_rings, tank_item, tank_recipe})
 
 -- One version for each set of added weapons and each quality, named in this order:
 --   jet-tank-version [-railgun] [-tesla] [-artillery] [-quality]
@@ -328,7 +336,7 @@ data:extend({flamethrower, tank, gun_shadow, tank_rings, tank_item, tank_recipe}
 local added_guns = {
   {key = "railgun", gun = "railgun"},
   {key = "tesla", gun = "teslagun"},
-  {key = "artillery", gun = "artillery-wagon-cannon"}
+  {key = "artillery", gun = tank_artillery.name}
 }
 local flying_tank = table.deepcopy(tank)
 flying_tank.animation = nil
@@ -538,6 +546,8 @@ artillery.name = "jet-tank-artillery-turret"
 artillery.localised_name = {"entity-name.jet-tank"}
 artillery.icon = tank_item.icon
 artillery.icon_size = tank_item.icon_size
+artillery.gun = tank_artillery.name
+artillery.turret_rotation_speed = tank.turret_rotation_speed -- as they turn together
 for _, field in pairs({
   "hidden", "flags", "selectable_in_game", "collision_mask", "is_military_target", "alert_when_attacking"
 }) do

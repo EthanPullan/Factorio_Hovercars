@@ -188,6 +188,7 @@ local FLAME_TICKS = 3 -- each picture of the flame stays this long
 local PARTS_LAYER = "air-entity-info-icon"
 local LANDING_CHECK_TICKS = 15
 local STOPPED = 0.001 -- tiles per tick
+local ARTILLERY_WARMUP = 30 -- ticks from ordering a shot to the shot (see data.lua)
 local HINT_TICKS = 60 -- how often at most to say that a gun needs a parked vehicle
 local SPEED_PER_LEVEL = 0.1 -- extra top speed for each quality level
 local TUNING_TECHNOLOGY = "jet-car-engine-tuning"
@@ -215,6 +216,7 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   health (as of the last tick, or the last hit in this one),
 --   home ({surface index, x, y}), retreat (checkbox state), retreated (whether it has
 --   since its health was last above the limit), retreating (while it does),
+--   artillery_leaves (tick by which the shell that its hidden turret took is on its way),
 --   next_hint (tick from which to say again that a gun needs a parked vehicle),
 --   next_retreat (tick from which it may again), last_health (as of the last tick),
 --   pilot (its hidden spidertron, once the remote is researched), and
@@ -354,6 +356,12 @@ local function update_turret(mount, gun)
   if turret and turret.valid and slot then
     local fired = mount.rounds[gun.key] - rounds_in(magazine_slot(turret))
     if fired > 0 and slot.valid_for_read then take_rounds(slot, fired) end
+    if fired > 0 and gun.parked then mount.artillery_leaves = game.tick + ARTILLERY_WARMUP + 1 end
+  end
+  -- Without its turret, a shell that was ordered would never leave.
+  if gun.parked and turret and turret.valid and game.tick < (mount.artillery_leaves or 0) then
+    mount.rounds[gun.key] = rounds_in(magazine_slot(turret))
+    return turret
   end
 
   if not mount.auto[gun.key] or gun.parked and not is_parked(mount) or not may_target(mount)
@@ -375,6 +383,9 @@ local function update_turret(mount, gun)
     }
     if not turret then return end
     turret.destructible = false
+    if gun.parked then
+      turret.relative_turret_orientation = (car.orientation + car.relative_turret_orientation) % 1
+    end
     mount.turrets[gun.key] = turret
   end
 
