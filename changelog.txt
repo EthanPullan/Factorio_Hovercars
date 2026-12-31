@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.11.0
+Date: 2026-12-31
+  Features:
+    - The jet tank's artillery is a long gun that rises out of the turret to fire, with recoil, a flash, smoke and dust. The first shot waits half a second for it.
+  Changes:
+    - The jet tank's automatic artillery aims as fast as its turret turns.
+---------------------------------------------------------------------------------------------------
 Version: 0.10.0
 Date: 2026-12-31
   Major Features:

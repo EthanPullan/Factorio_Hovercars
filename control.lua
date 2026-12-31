@@ -20,6 +20,10 @@
 -- hull never changes; the script draws the parts that do: the shadow slides under the
 -- car, the wheels come down and the jet goes out.
 --
+-- Artillery. The jet tank's artillery gun rises out of the turret to fire. The game itself
+-- waits for it, as the gun has a warmup (see data.lua). The script draws the gun, and the
+-- recoil, flash, smoke and dust of each shot.
+--
 -- Remote. The game's spidertron remote only works on spidertrons, so each car has a
 -- hidden one, its pilot, in the same place. The remote selects the pilot and sets its
 -- destinations, and this script flies the car there. Cars fly over everything, so a
@@ -189,6 +193,25 @@ local PARTS_LAYER = "air-entity-info-icon"
 local LANDING_CHECK_TICKS = 15
 local STOPPED = 0.001 -- tiles per tick
 local ARTILLERY_WARMUP = 30 -- ticks from ordering a shot to the shot (see data.lua)
+local GUN_READY = 6 -- the gun's picture when it is up, counted from hidden
+local GUN_STEPS = 11 -- pictures per direction
+local GUN_STAYS = 120 -- ticks that the gun stays up after it was last needed
+local RECOIL = {{step = 7, ticks = 5}, {step = 8, ticks = 6}, {step = 9, ticks = 8}, {step = 10, ticks = 9}}
+local RECOIL_TICKS = 28
+local MUZZLE = {x = 0.008, y = -1.926, across = 2.02, down = 1.429} -- like a nozzle in KINDS
+-- What a shot plays. `back` is how far behind the muzzle it starts, in barrel lengths, and
+-- `center` how many tiles its picture's middle is ahead of there.
+local SHOT_EFFECTS = {
+  {animation = "jet-tank-gun-dust", frames = 24, ticks = 3, layer = "projectile"},
+  {
+    animation = "jet-tank-gun-smoke", frames = 32, ticks = 4, layer = "air-entity-info-icon",
+    back = 0.2, center = 1.8125
+  },
+  {
+    animation = "jet-tank-gun-flash", frames = 12, ticks = 2, layer = "air-entity-info-icon",
+    back = 0.55, center = 1.375
+  }
+}
 local HINT_TICKS = 60 -- how often at most to say that a gun needs a parked vehicle
 local SPEED_PER_LEVEL = 0.1 -- extra top speed for each quality level
 local TUNING_TECHNOLOGY = "jet-car-engine-tuning"
@@ -216,12 +239,16 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   health (as of the last tick, or the last hit in this one),
 --   home ({surface index, x, y}), retreat (checkbox state), retreated (whether it has
 --   since its health was last above the limit), retreating (while it does),
+--   risen (what the artillery gun does: `up` from 0 to 1, the ticks it was `needed` last and
+--   of the last `shot`, whether it was `parked`, `shells` on board, the gun to `reselect`,
+--   `aim` of its hidden turret, and its render objects `gun` and `shadow`),
 --   artillery_leaves (tick by which the shell that its hidden turret took is on its way),
 --   next_hint (tick from which to say again that a gun needs a parked vehicle),
 --   next_retreat (tick from which it may again), last_health (as of the last tick),
 --   pilot (its hidden spidertron, once the remote is researched), and
 --   route (list of positions, with `retreat` set on the way home) while the car is
 --   flying on its own.
+-- storage.effects: what artillery shots play now, a list of {object, start, frames, ticks}.
 -- storage.lent_colors: player index -> {car, lent, own} while a player is in a car.
 
 -- Which jet vehicle this is, in any of its versions, or nil if it is none.
@@ -647,6 +674,229 @@ local function animate(mount, tick)
     for index in ipairs(nozzles) do mount[FLAME_PARTS[index]].animation_offset = frame end
   end
 end
+
+-- Artillery
+
+-- The gun that only fires when parked, if this car has one.
+local function parked_gun(car)
+  for _, gun in ipairs(kind_of(car).guns) do
+    if gun.parked and has_gun(car, gun) then return gun end
+  end
+end
+
+local function gun_direction(car)
+  return picture_direction(car.orientation + car.relative_turret_orientation)
+end
+
+local function remove_gun(mount)
+  for _, part in pairs({"gun", "shadow"}) do
+    if mount.risen[part] and mount.risen[part].valid then mount.risen[part].destroy() end
+    mount.risen[part] = nil
+  end
+end
+
+local function shells_in(car)
+  local count = 0
+  for _, inventory in pairs({defines.inventory.car_ammo, defines.inventory.car_trunk}) do
+    for _, stack in pairs(car.get_inventory(inventory).get_contents()) do
+      local category = prototypes.item[stack.name].ammo_category
+      if category and category.name == "artillery-shell" then count = count + stack.count end
+    end
+  end
+  return count
+end
+
+-- Whether someone in the car is firing this gun by hand.
+local function fires_by_hand(car, gun)
+  return car.selected_gun_index == gun_index(car, gun)
+    and (is_shooting(car.get_driver()) or is_shooting(car.get_passenger()))
+end
+
+-- Whether the hidden turret is turning toward a target. Until it does, it is kept pointing
+-- the same way as the visible one, so that they start out together.
+local function is_aiming(mount, gun)
+  local car, turret, risen = mount.car, mount.turrets[gun.key], mount.risen
+  if not (turret and turret.valid) then
+    risen.aim = nil
+    return false
+  end
+  local aim = turret.relative_turret_orientation
+  local turning = risen.aim ~= nil and aim ~= risen.aim
+  risen.aim = aim
+  if not turning and game.tick >= risen.needed + GUN_STAYS then
+    local visible = (car.orientation + car.relative_turret_orientation) % 1
+    if math.abs(visible - aim) > 0.001 then
+      turret.relative_turret_orientation = visible
+      risen.aim = turret.relative_turret_orientation
+    end
+  end
+  return turning
+end
+
+-- Raises the gun when it is needed, folds it away some time after or when the car takes off,
+-- and draws it.
+local function raise_gun(mount, gun, tick)
+  local car = mount.car
+  mount.risen = mount.risen or {up = 0, needed = -GUN_STAYS, shot = -RECOIL_TICKS}
+  local risen = mount.risen
+  local parked = gun and is_parked(mount)
+  if parked and ammo_slot(car, gun).valid_for_read and fires_by_hand(car, gun) or gun and is_aiming(mount, gun)
+    or tick < (mount.artillery_leaves or 0) then
+    risen.needed = tick
+  end
+
+  -- A shell that was ordered by hand is gone from the car, but leaves the gun a bit later.
+  if tick < risen.needed + GUN_STAYS and gun then
+    local shells = shells_in(car)
+    if parked and shells < (risen.shells or 0) then
+      mount.artillery_leaves = math.max(mount.artillery_leaves or 0, tick + ARTILLERY_WARMUP + 1)
+    end
+    risen.shells = shells
+  else
+    risen.shells = nil
+  end
+  -- The game would still fire at the last click once the turret has turned there. Changing
+  -- guns makes it forget that.
+  if gun and risen.parked and not parked then
+    local index = gun_index(car, gun)
+    if car.selected_gun_index == index then
+      car.selected_gun_index = 1
+      risen.reselect = index
+    end
+  elseif gun and risen.reselect then
+    if car.selected_gun_index == 1 then car.selected_gun_index = risen.reselect end
+    risen.reselect = nil
+  end
+  risen.parked = parked
+
+  local since_shot = tick - risen.shot
+  local stay = since_shot < RECOIL_TICKS or tick < (mount.artillery_leaves or 0)
+    or parked and tick < risen.needed + GUN_STAYS
+  if stay then
+    risen.up = math.min(1, risen.up + 1 / ARTILLERY_WARMUP)
+  else
+    risen.up = math.max(0, risen.up - 1 / ARTILLERY_WARMUP)
+  end
+  if risen.up == 0 then
+    remove_gun(mount)
+    return
+  end
+
+  local step = math.floor(risen.up * GUN_READY + 0.5)
+  for _, part in ipairs(RECOIL) do
+    if since_shot < 0 or since_shot >= RECOIL_TICKS then break end
+    step = part.step
+    since_shot = since_shot - part.ticks
+    if since_shot < 0 then break end
+  end
+  local direction = gun_direction(car)
+  local quarter = math.floor(direction / DIRECTIONS * 4)
+  for part, name in pairs({gun = "jet-tank-gun-", shadow = "jet-tank-artillery-shadow-"}) do
+    if not (risen[part] and risen[part].valid) then
+      risen[part] = rendering.draw_animation{
+        animation = name .. quarter,
+        animation_speed = 0,
+        render_layer = part == "gun" and PARTS_LAYER or nil,
+        target = car,
+        surface = car.surface
+      }
+    end
+    risen[part].animation = name .. quarter
+    risen[part].animation_offset = direction % (DIRECTIONS / 4) * GUN_STEPS + step
+  end
+end
+
+-- Turns the visible turret with the hidden artillery turret while that is at work.
+local function turn_to_artillery(mount, tick)
+  local car, turret = mount.car, mount.turrets.artillery
+  if not (turret and turret.valid) or tick >= mount.risen.needed + GUN_STAYS then return false end
+  if is_shooting(car.get_driver()) or is_shooting(car.get_passenger()) then return false end
+  car.relative_turret_orientation = (turret.relative_turret_orientation - car.orientation) % 1
+  return true
+end
+
+local function play_effects(tick)
+  for index = #storage.effects, 1, -1 do
+    local effect = storage.effects[index]
+    local frame = math.floor((tick - effect.start) / effect.ticks)
+    if not effect.object.valid then
+      table.remove(storage.effects, index)
+    elseif frame >= effect.frames then
+      effect.object.destroy()
+      table.remove(storage.effects, index)
+    else
+      effect.object.animation_offset = frame
+    end
+  end
+end
+
+local function show_shot(mount)
+  local car, tick = mount.car, game.tick
+  mount.risen = mount.risen or {up = 0, needed = tick}
+  mount.risen.up = 1
+  mount.risen.shot = tick
+  mount.risen.needed = tick
+
+  local angle = gun_direction(car) / DIRECTIONS * 2 * math.pi
+  -- The barrel as the camera sees it, from its foot to the muzzle.
+  local barrel = {x = 0.899 * math.sin(angle), y = -0.310 - 0.635 * math.cos(angle)}
+  local length = math.sqrt(barrel.x ^ 2 + barrel.y ^ 2)
+  local muzzle = {
+    x = car.position.x + MUZZLE.x + MUZZLE.across * math.sin(angle),
+    y = car.position.y + MUZZLE.y - MUZZLE.down * math.cos(angle)
+  }
+  for _, effect in ipairs(SHOT_EFFECTS) do
+    local target, orientation = {x = car.position.x, y = car.position.y + 0.19}, 0
+    if effect.back then
+      local ahead = effect.center / length - effect.back
+      target = {x = muzzle.x + barrel.x * ahead, y = muzzle.y + barrel.y * ahead}
+      orientation = math.atan2(barrel.x, -barrel.y) / (2 * math.pi) % 1
+    end
+    table.insert(storage.effects, {
+      object = rendering.draw_animation{
+        animation = effect.animation,
+        animation_speed = 0,
+        render_layer = effect.layer,
+        orientation = orientation,
+        target = target,
+        surface = car.surface
+      },
+      start = tick,
+      frames = effect.frames,
+      ticks = effect.ticks
+    })
+  end
+  rendering.draw_light{
+    sprite = "utility/light_medium",
+    scale = 1.5,
+    intensity = 0.8,
+    color = {r = 1, g = 0.7, b = 0.35},
+    target = muzzle,
+    surface = car.surface,
+    time_to_live = 10
+  }
+  car.surface.play_sound{path = "jet-tank-artillery", position = car.position}
+end
+
+-- Every artillery shot in the game comes by here (see data-final-fixes.lua).
+script.on_event(defines.events.on_script_trigger_effect, function(event)
+  local source = event.source_entity
+  if event.effect_id ~= "jet-tank-artillery" or not (source and source.valid) then return end
+  local fired = kind_of(source) and storage.mounts[source.unit_number]
+  if source.name == "jet-tank-artillery-turret" then
+    for _, mount in pairs(storage.mounts) do
+      if mount.turrets.artillery == source and mount.car.valid then fired = mount end
+    end
+  end
+  if not fired then return end
+  -- The tank has a flash of its own.
+  for _, flash in pairs(source.surface.find_entities_filtered{
+    name = "artillery-cannon-muzzle-flash", position = event.source_position, radius = 1
+  }) do
+    flash.destroy()
+  end
+  show_shot(fired)
+end)
 
 -- Engine
 
@@ -1108,6 +1358,7 @@ local function swap(car, name)
     storage.mounts[id] = nil
     storage.mounts[new.unit_number] = mount
     mount.car = new
+    if mount.risen then remove_gun(mount) end
     -- The pictures follow the old car, so draw new ones.
     for _, part in pairs{"shadow", "gun_shadow", "gear", "gear_mask", "rings", "flame", "flame_2"} do
       if mount[part] and mount[part].valid then mount[part].destroy() end
@@ -1233,6 +1484,7 @@ local function set_up_all()
   end
   storage.selections = nil
   storage.lent_colors = storage.lent_colors or {}
+  storage.effects = storage.effects or {}
   for _, surface in pairs(game.surfaces) do
     for _, car in pairs(surface.find_entities_filtered{type = "car"}) do
       if kind_of(car) then set_up_version(car) end
@@ -1260,6 +1512,7 @@ script.on_configuration_changed(set_up_all)
 
 script.on_event(defines.events.on_tick, function(event)
   collect_colors()
+  play_effects(event.tick)
   for id, mount in pairs(storage.mounts) do
     local car = mount.car
     if not car.valid then
@@ -1291,7 +1544,9 @@ script.on_event(defines.events.on_tick, function(event)
         if turret and turret.type ~= "artillery-turret" then target = target or turret.shooting_target end
       end
       hold_fire(mount, event.tick)
-      aim_visible_gun(car, target)
+      local gun = parked_gun(car)
+      if gun or mount.risen then raise_gun(mount, gun, event.tick) end
+      if not turn_to_artillery(mount, event.tick) then aim_visible_gun(car, target) end
     end
   end
 end)

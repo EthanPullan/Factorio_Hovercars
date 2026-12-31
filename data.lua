@@ -327,7 +327,47 @@ tank_recipe.results = {{type = "item", name = "jet-tank", amount = 1}}
 table.insert(tank_recipe.ingredients, {type = "item", name = "tungsten-plate", amount = 200})
 table.insert(tank_recipe.ingredients, {type = "item", name = "tank", amount = 1})
 
-data:extend({flamethrower, tank_artillery, tank, gun_shadow, tank_rings, tank_item, tank_recipe})
+-- control.lua plays the sound when the shell leaves.
+local artillery_sound = table.deepcopy(tank_artillery.attack_parameters.sound)
+artillery_sound.type = "sound"
+artillery_sound.name = "jet-tank-artillery"
+tank_artillery.attack_parameters.sound = nil
+
+-- The gun itself and its shadow: 11 steps for each direction, first rising, then recoil. A
+-- file has 16 directions.
+for quarter = 0, 3 do
+  local gun = sheet("jet-tank-gun-" .. quarter + 1, 272, 215, util.by_pixel(0, -57.25))
+  gun.name = "jet-tank-gun-" .. quarter
+  local shadow = sheet("jet-tank-gun-shadow-" .. quarter + 1, 309, 194, util.by_pixel(94.25, 6))
+  shadow.name = "jet-tank-artillery-shadow-" .. quarter
+  shadow.draw_as_shadow = true
+  for _, part in pairs({gun, shadow}) do
+    part.type = "animation"
+    part.line_length = 11
+    part.frame_count = 176
+  end
+  data:extend({gun, shadow})
+end
+
+-- What a shot leaves behind. The flash and the smoke point up, and control.lua turns them.
+local flash = sheet("jet-tank-gun-flash", 224, 288, {0, 0})
+flash.line_length = 4
+flash.frame_count = 12
+flash.blend_mode = "additive"
+flash.draw_as_glow = true
+local smoke = sheet("jet-tank-gun-smoke", 256, 320, {0, 0})
+smoke.frame_count = 32
+local dust = sheet("jet-tank-gun-dust", 352, 256, {0, 0})
+dust.frame_count = 24
+dust.scale = 1
+for name, effect in pairs({flash = flash, smoke = smoke, dust = dust}) do
+  effect.type = "animation"
+  effect.name = "jet-tank-gun-" .. name
+end
+
+data:extend({
+  artillery_sound, flash, smoke, dust, flamethrower, tank_artillery, tank, gun_shadow, tank_rings, tank_item, tank_recipe
+})
 
 -- One version for each set of added weapons and each quality, named in this order:
 --   jet-tank-version [-railgun] [-tesla] [-artillery] [-quality]
