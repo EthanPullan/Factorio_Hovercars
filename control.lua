@@ -37,7 +37,7 @@ local CHECK_TICKS = 10 -- how often to reload, and to look for new fuel and engi
 -- `slot` is the car's ammo slot, for ammo of this `category`. `weapon` is the item to fit in the weapon slot, once
 -- `technology` is researched. `round` is what the turret fires in place of `item` (see
 -- data.lua). `auto` is the checkbox's starting state.
-local GUNS = {
+local CAR_GUNS = {
   {key = "machine-gun", slot = 1, category = "bullet", turret = "jet-car-turret", auto = true},
   {
     key = "railgun",
@@ -58,6 +58,22 @@ local GUNS = {
     technology = "jet-car-tesla",
     turret = "jet-car-tesla-turret",
     auto = false
+  }
+}
+-- What differs between the jet vehicles, by the name of their item. Their versions' names
+-- (see data.lua) start with it.
+--   guns: as above
+--   shadow: tiles between the landed shadow and the one in flight
+--   nozzle: where the flame starts on the hull's picture: its middle, and how far it moves
+--     from there as the vehicle turns
+--   call_speed: tiles per tick when the remote flies it
+local KINDS = {
+  ["jet-car"] = {
+    name = "jet-car",
+    guns = CAR_GUNS,
+    shadow = {x = 0.6, y = 0.9},
+    nozzle = {x = 0.07, y = -0.313, across = 1.589, down = 1.124},
+    call_speed = 0.6 -- about 130 km/h
   }
 }
 local WEAPON_SLOT = PANEL .. "-weapon"
@@ -88,9 +104,8 @@ local GRID_REACTOR = "fusion-reactor-equipment" -- the drive gives the grid as m
 local GRID_TICKS = 5 -- how often; an exoskeleton only holds enough for 10
 
 local FLIGHT_TICKS = 30 -- time to land or take off
-local SHADOW_IN_FLIGHT = {x = 0.6, y = 0.9} -- tiles away from the landed shadow
 local DIRECTIONS = 64 -- pictures of the car, clockwise from north
-local PARTS = {gear = "jet-car-gear-", gear_mask = "jet-car-gear-mask-"}
+local PARTS = {gear = "-gear-", gear_mask = "-gear-mask-"} -- after the kind's name
 -- What comes out of the jet for each fuel. Fuels from other mods get the default flame in
 -- their own glow colour, if they have one. It also shows when nothing is burning.
 local FLAMES = {
@@ -119,7 +134,6 @@ local DEFAULT_COLOR = {r = 1, g = 0.55, b = 0.1, a = 0.5}
 
 local PILOT = "jet-car-pilot"
 local REMOTE_TECHNOLOGY = "jet-car-remote"
-local CALL_SPEED = 0.6 -- tiles per tick, about 130 km/h
 local CALL_ACCELERATION = 0.01
 local CALL_TURN = 0.02 -- full turns per tick
 local CALL_STOP_DISTANCE = 0.3 -- tiles from the spot
@@ -145,9 +159,12 @@ local CALL_LOOKAHEAD = 32 -- tiles of map that must exist ahead of the car
 --   flying on its own.
 -- storage.lent_colors: player index -> {car, lent, own} while a player is in a car.
 
--- Covers both cars and their bigger-trunk versions (see data.lua).
-local function is_jet_car(entity)
-  return entity and entity.valid and entity.type == "car" and entity.name:find("^jet%-car") ~= nil
+-- Which jet vehicle this is, in any of its versions, or nil if it is none.
+local function kind_of(entity)
+  if not (entity and entity.valid and entity.type == "car") then return end
+  for name, kind in pairs(KINDS) do
+    if entity.name == name or entity.name:sub(1, #name + 1) == name .. "-" then return kind end
+  end
 end
 
 local function is_researched(force, technology)
@@ -160,7 +177,7 @@ end
 
 -- The gun in the weapon slot, if there is one.
 local function fitted_gun(car)
-  for _, gun in pairs(GUNS) do
+  for _, gun in pairs(kind_of(car).guns) do
     if gun.weapon and has_gun(car, gun) then return gun end
   end
 end
@@ -302,7 +319,7 @@ end
 -- Before 0.9.3 the turrets took magazines out of the car. Gives those back.
 local function return_magazines(mount)
   local car = mount.car
-  for _, gun in pairs(GUNS) do
+  for _, gun in pairs(kind_of(car).guns) do
     local turret = mount.turrets[gun.key]
     local loaded = turret and turret.valid and magazine_slot(turret)
     if loaded and loaded.valid_for_read then
@@ -332,7 +349,8 @@ end
 -- Landing
 
 local function shadow_target(car, height)
-  return {entity = car, offset = {SHADOW_IN_FLIGHT.x * height, SHADOW_IN_FLIGHT.y * height}}
+  local shadow = kind_of(car).shadow
+  return {entity = car, offset = {shadow.x * height, shadow.y * height}}
 end
 
 -- Goes by the fuel that is burning, which may differ from the one waiting in the slot.
@@ -359,17 +377,18 @@ local function draw_part(mount, part, animation)
 end
 
 local function attach_pictures(mount)
+  local name = kind_of(mount.car).name
   if not (mount.shadow and mount.shadow.valid) then
     mount.height = mount.height or 1
     mount.shadow = rendering.draw_animation{
-      animation = "jet-car-shadow",
+      animation = name .. "-shadow",
       animation_speed = 0,
       target = shadow_target(mount.car, mount.height),
       surface = mount.car.surface
     }
   end
-  for part, animation in pairs(PARTS) do draw_part(mount, part, animation .. "0") end
-  draw_part(mount, "rings", "jet-car-rings")
+  for part, animation in pairs(PARTS) do draw_part(mount, part, name .. animation .. "0") end
+  draw_part(mount, "rings", name .. "-rings")
   draw_part(mount, "flame", "jet-car-flame-default")
   -- Before 0.9.9 the rings and the flame were one picture.
   if mount.glow and mount.glow.valid then mount.glow.destroy() end
@@ -389,7 +408,7 @@ local function show_part(mount, part, direction, frames_per_direction, frame)
   local shown = quarter * 1000 + offset
   if mount.frames[part] == shown then return end
   mount.frames[part] = shown
-  mount[part].animation = PARTS[part] .. quarter
+  mount[part].animation = kind_of(mount.car).name .. PARTS[part] .. quarter
   mount[part].animation_offset = offset
 end
 
@@ -417,12 +436,12 @@ end
 local function turn_flame(mount, direction)
   local angle = direction / DIRECTIONS * 2 * math.pi
   local x, y = -0.998 * math.sin(angle), 0.706 * math.cos(angle) + 0.05
-  local flame = mount.flame
+  local flame, nozzle = mount.flame, kind_of(mount.car).nozzle
   flame.orientation = math.atan2(x, -y) / (2 * math.pi) % 1
   flame.y_scale = math.sqrt(x * x + y * y)
   flame.target = {entity = mount.car, offset = {
-    0.07 - 1.589 * math.sin(angle) + x * FLAME_CENTER,
-    -0.313 + 1.124 * math.cos(angle) + y * FLAME_CENTER
+    nozzle.x - nozzle.across * math.sin(angle) + x * FLAME_CENTER,
+    nozzle.y + nozzle.down * math.cos(angle) + y * FLAME_CENTER
   }}
   -- Under the hull when the car heads down the screen, so that it hides the nozzle.
   flame.render_layer = math.cos(angle) < 0 and "smoke" or PARTS_LAYER
@@ -584,7 +603,7 @@ end
 
 script.on_event(defines.events.on_entity_damaged, function(event)
   local car = event.entity
-  local mount = is_jet_car(car) and storage.mounts[car.unit_number]
+  local mount = kind_of(car) and storage.mounts[car.unit_number]
   if not mount or not is_researched(car.force, PLATING_TECHNOLOGY) then return end
   local before = mount.health or event.final_health
   -- Shields may have taken some of the damage, so go by the health that was lost.
@@ -611,7 +630,7 @@ end
 
 local function lend_color(player)
   local car = player.physical_vehicle
-  local mount = is_jet_car(car) and storage.mounts[car.unit_number]
+  local mount = kind_of(car) and storage.mounts[car.unit_number]
   if not mount then return end
   local loan = storage.lent_colors[player.index]
   storage.lent_colors[player.index] = {
@@ -692,7 +711,7 @@ local function follow_route(mount)
   local turn = (heading - car.orientation + 0.5) % 1 - 0.5 -- the short way round
   car.orientation = (car.orientation + math.max(-CALL_TURN, math.min(CALL_TURN, turn))) % 1
 
-  local speed = math.min(CALL_SPEED * speed_factor(car), distance * 0.05)
+  local speed = math.min(kind_of(car).call_speed * speed_factor(car), distance * 0.05)
   if math.abs(turn) > 0.1 then speed = math.min(speed, 0.1) end -- turn first, then go
   car.speed = math.min(speed, math.max(car.speed, 0) + CALL_ACCELERATION)
 end
@@ -735,7 +754,7 @@ local function check_retreat(mount)
     mount.pilot.follow_target = nil
     mount.pilot.autopilot_destination = nil
   end
-  car.force.add_custom_alert(car, {type = "item", name = "jet-car"}, {"jet-car-gui.retreating"}, true)
+  car.force.add_custom_alert(car, {type = "item", name = kind_of(car).name}, {"jet-car-gui.retreating"}, true)
 end
 
 -- Gives the pilot the car's place and colour, and makes one if there is none.
@@ -798,7 +817,7 @@ local function set_up(car)
   local mount = storage.mounts[car.unit_number] or {car = car}
   storage.mounts[car.unit_number] = mount
   mount.auto = mount.auto or {}
-  for _, gun in pairs(GUNS) do
+  for _, gun in pairs(kind_of(car).guns) do
     if mount.auto[gun.key] == nil then mount.auto[gun.key] = gun.auto end
   end
   if mount.retreat == nil then mount.retreat = true end
@@ -821,7 +840,8 @@ end
 -- The version of this car that carries this gun, with a trunk that fits its quality, and
 -- with the badge and range of a gun that has a quality of its own (see data.lua).
 local function version_with(car, gun, weapon_quality)
-  local name = gun and "jet-car-" .. gun.key or "jet-car"
+  local name = kind_of(car).name
+  if gun then name = name .. "-" .. gun.key end
   local bigger = name .. "-" .. car.quality.name
   if prototypes.entity[bigger] then name = bigger end
   local with_quality = name .. "-with-" .. (weapon_quality or "normal")
@@ -947,7 +967,7 @@ local function use_weapon_slot(player, mount)
   if not cursor then return end
   local old, new = fitted_gun(car), nil
   if cursor.valid_for_read then
-    for _, gun in pairs(GUNS) do
+    for _, gun in pairs(kind_of(car).guns) do
       if gun.weapon == cursor.name then new = gun end
     end
     local problem = not new and "jet-car-gui.does-not-fit"
@@ -1001,7 +1021,7 @@ local function set_up_all()
   storage.lent_colors = storage.lent_colors or {}
   for _, surface in pairs(game.surfaces) do
     for _, car in pairs(surface.find_entities_filtered{type = "car"}) do
-      if is_jet_car(car) then set_up_version(car) end
+      if kind_of(car) then set_up_version(car) end
     end
   end
 end
@@ -1036,7 +1056,7 @@ script.on_event(defines.events.on_tick, function(event)
       end
       if mount.shadow.valid then animate(mount, event.tick) end
       local target
-      for _, gun in pairs(GUNS) do
+      for _, gun in pairs(kind_of(car).guns) do
         if checking then reload(car, gun) end
         local turret = update_turret(mount, gun)
         if turret then target = target or turret.shooting_target end
@@ -1049,7 +1069,7 @@ end)
 local filters = {{filter = "type", type = "car"}}
 
 local function on_built(event)
-  if not is_jet_car(event.entity) then return end
+  if not kind_of(event.entity) then return end
   set_up_version(event.entity)
 end
 script.on_event(defines.events.on_built_entity, on_built, filters)
@@ -1061,7 +1081,7 @@ script.on_event(defines.events.script_raised_revive, on_built, filters)
 -- reactor.
 local function on_mined(event)
   local id = event.entity.unit_number
-  local mount = is_jet_car(event.entity) and storage.mounts[id]
+  local mount = kind_of(event.entity) and storage.mounts[id]
   if not mount then return end
   remove_turrets(mount)
   remove_pilot(mount)
@@ -1085,7 +1105,7 @@ end
 
 local function opened_mount(player_index)
   local car = game.get_player(player_index).opened
-  if not car or car.object_name ~= "LuaEntity" or not is_jet_car(car) then return end
+  if not car or car.object_name ~= "LuaEntity" or not kind_of(car) then return end
   return storage.mounts[car.unit_number]
 end
 
@@ -1123,7 +1143,7 @@ script.on_event(defines.events.on_gui_opened, function(event)
     return
   end
   local car = event.entity
-  if not is_jet_car(car) then return end
+  if not kind_of(car) then return end
   local relative = game.get_player(event.player_index).gui.relative
   if relative[PANEL] then relative[PANEL].destroy() end
   local mount = storage.mounts[car.unit_number]
@@ -1132,7 +1152,7 @@ script.on_event(defines.events.on_gui_opened, function(event)
     type = "frame",
     name = PANEL,
     direction = "vertical",
-    caption = {"entity-name.jet-car"},
+    caption = {"entity-name." .. kind_of(car).name},
     anchor = {
       gui = defines.relative_gui_type.car_gui,
       position = defines.relative_gui_position.right,
@@ -1159,7 +1179,7 @@ script.on_event(defines.events.on_gui_opened, function(event)
     tooltip = {"jet-car-gui.weapon-tooltip"}
   }
   if targeting then
-    for _, gun in pairs(GUNS) do
+    for _, gun in pairs(kind_of(car).guns) do
       if has_gun(car, gun) then
         guns.add{
           type = "checkbox",
@@ -1253,11 +1273,8 @@ script.on_event(defines.events.on_gui_checked_state_changed, function(event)
       return
     end
   end
-  for _, gun in pairs(GUNS) do
-    if event.element.name == PANEL .. "-" .. gun.key then
-      local mount = opened_mount(event.player_index)
-      if not mount then return end
-      mount.auto[gun.key] = event.element.state
-    end
+  local mount = opened_mount(event.player_index)
+  for _, gun in pairs(mount and kind_of(mount.car).guns or {}) do
+    if event.element.name == PANEL .. "-" .. gun.key then mount.auto[gun.key] = event.element.state end
   end
 end)

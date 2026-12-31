@@ -12,22 +12,27 @@ local grid = {
   equipment_categories = {"armor"}
 }
 
+-- Gives a copy of a ground vehicle mech armor's flight, and what every jet vehicle has.
+local function make_flying(vehicle, name)
+  vehicle.name = name
+  vehicle.minable.result = name
+  vehicle.trash_inventory_size = data.raw["spider-vehicle"]["spidertron"].trash_inventory_size -- adds logistics
+  -- Same mask a character has while flying in mech armor: collides with nothing.
+  vehicle.collision_mask = table.deepcopy(character.flying_collision_mask or collision_masks["character/flying"])
+  vehicle.terrain_friction_modifier = 0 -- ground type does not change speed
+  vehicle.has_belt_immunity = true
+  vehicle.track_particle_triggers = nil -- no wheel dust or splashes
+  vehicle.energy_source.fuel_categories = {"chemical", "jet-car-reactor"}
+  vehicle.render_layer = "air-object" -- draw above the buildings it flies over
+end
+
 local car = table.deepcopy(data.raw["car"]["car"])
-car.name = "jet-car"
-car.minable.result = "jet-car"
+make_flying(car, "jet-car")
 car.equipment_grid = grid.name
 car.max_health = 1000 -- the game adds 30% per quality level
 car.inventory_size = 40
-car.trash_inventory_size = data.raw["spider-vehicle"]["spidertron"].trash_inventory_size -- adds logistics
--- Same mask a character has while flying in mech armor: collides with nothing.
-car.collision_mask = table.deepcopy(character.flying_collision_mask or collision_masks["character/flying"])
-car.terrain_friction_modifier = 0 -- ground type does not change speed
 car.friction_force = car.friction_force * 1.25
 car.braking_force = car.braking_force * 1.4
-car.has_belt_immunity = true
-car.track_particle_triggers = nil -- no wheel dust or splashes
-car.energy_source.fuel_categories = {"chemical", "jet-car-reactor"}
-car.render_layer = "air-object" -- draw above the buildings it flies over
 
 -- Pictures. Frame sizes and shifts are listed in graphics/jet-car-sheets.json. Every
 -- sheet has 8 columns and starts facing north, turning clockwise.
@@ -48,31 +53,34 @@ end
 -- Landing: the game cannot change a car's picture by state, so the shadow is taken
 -- off the car and drawn by control.lua, which slides it away in flight and back
 -- under the car on landing. Directions become frames, so the script can pick one.
-local shadow = {type = "animation", name = "jet-car-shadow", layers = {}}
-
-for _, layer in pairs(car.animation.layers) do
-  if layer.draw_as_shadow then
-    local frames = table.deepcopy(layer)
-    frames.frame_count = layer.direction_count
-    frames.direction_count = nil
-    frames.max_advance = nil
-    -- The base car lists every sheet twice, once per wheel frame. Keep one of each.
-    local seen, stripes = {}, {}
-    for _, stripe in pairs(layer.stripes) do
-      if not seen[stripe.filename] then
-        seen[stripe.filename] = true
-        table.insert(stripes, table.deepcopy(stripe))
+local function split_off_shadow(vehicle)
+  local shadow = {type = "animation", name = vehicle.name .. "-shadow", layers = {}}
+  for _, layer in pairs(vehicle.animation.layers) do
+    if layer.draw_as_shadow then
+      local frames = table.deepcopy(layer)
+      frames.frame_count = layer.direction_count
+      frames.direction_count = nil
+      frames.max_advance = nil
+      -- The base game lists every sheet twice, once per wheel frame. Keep one of each.
+      local seen, stripes = {}, {}
+      for _, stripe in pairs(layer.stripes) do
+        if not seen[stripe.filename] then
+          seen[stripe.filename] = true
+          table.insert(stripes, table.deepcopy(stripe))
+        end
       end
+      frames.stripes = stripes
+      table.insert(shadow.layers, frames)
     end
-    frames.stripes = stripes
-    table.insert(shadow.layers, frames)
   end
+  local turret_layers = {}
+  for _, layer in pairs(vehicle.turret_animation.layers) do
+    if not layer.draw_as_shadow then table.insert(turret_layers, layer) end
+  end
+  vehicle.turret_animation.layers = turret_layers
+  data:extend({shadow})
 end
-local turret_layers = {}
-for _, layer in pairs(car.turret_animation.layers) do
-  if not layer.draw_as_shadow then table.insert(turret_layers, layer) end
-end
-car.turret_animation.layers = turret_layers
+split_off_shadow(car)
 
 local hull = sheet("hull", 211, 175, util.by_pixel(2.25, -8.75))
 local hull_mask = sheet("hull-mask", 186, 148, util.by_pixel(2, -2))
@@ -101,7 +109,6 @@ local function moving_part(name, width, height, shift, frames_per_direction)
   end
 end
 
-data:extend({shadow})
 moving_part("gear", 229, 179, util.by_pixel(2.25, -4.25), 8)
 moving_part("gear-mask", 225, 173, util.by_pixel(2.25, -4.25), 8)
 
@@ -177,14 +184,14 @@ data:extend({
 
 data:extend({grid, car, item, recipe, technology})
 
-local function add_version(name, gun, inventory_size)
-  local version = table.deepcopy(car)
+local function add_version(vehicle, name, gun, inventory_size)
+  local version = table.deepcopy(vehicle)
   version.name = name
-  version.localised_name = {"entity-name.jet-car"}
-  version.localised_description = {"entity-description.jet-car"}
+  version.localised_name = {"entity-name." .. vehicle.name}
+  version.localised_description = {"entity-description." .. vehicle.name}
   version.hidden = true
   version.inventory_size = inventory_size
-  version.placeable_by = {item = "jet-car", count = 1}
+  version.placeable_by = {item = vehicle.name, count = 1}
   if gun then
     table.insert(version.guns, gun)
     table.insert(version.flags, "not-blueprintable") -- or a blueprint would give the gun for free
@@ -202,6 +209,7 @@ end
 local function quality_gun(gun_name, car_quality, gun_quality)
   local gun = table.deepcopy(data.raw["gun"][gun_name])
   gun.name = "jet-car-" .. gun_name .. "-" .. car_quality.name .. "-" .. gun_quality.name
+  if data.raw["gun"][gun.name] then return gun.name end -- every jet vehicle uses the same ones
   gun.localised_name = {"item-name." .. gun_name}
   gun.hidden = true
   gun.auto_recycle = false
@@ -221,23 +229,26 @@ for _, quality in pairs(data.raw["quality"]) do
   if quality.level > 0 then table.insert(qualities, quality) end
 end
 
-for suffix, gun in pairs({[""] = false, ["-railgun"] = "railgun", ["-tesla"] = "teslagun"}) do
-  for _, quality in pairs(qualities) do
-    local name, inventory_size = "jet-car" .. suffix, car.inventory_size
-    if quality.level > 0 then
-      -- The trunk grows like a chest's: 30% per quality level.
-      local multiplier = quality.inventory_size_multiplier or quality.default_multiplier or 1 + 0.3 * quality.level
-      name = name .. "-" .. quality.name
-      inventory_size = math.floor(inventory_size * multiplier)
-    end
-    if name ~= "jet-car" then add_version(name, gun, inventory_size) end
-    for _, own in pairs(gun and qualities or {}) do
-      if own.level > 0 then
-        add_version(name .. "-with-" .. own.name, quality_gun(gun, quality, own), inventory_size)
+local function add_versions(vehicle)
+  for suffix, gun in pairs({[""] = false, ["-railgun"] = "railgun", ["-tesla"] = "teslagun"}) do
+    for _, quality in pairs(qualities) do
+      local name, inventory_size = vehicle.name .. suffix, vehicle.inventory_size
+      if quality.level > 0 then
+        -- The trunk grows like a chest's: 30% per quality level.
+        local multiplier = quality.inventory_size_multiplier or quality.default_multiplier or 1 + 0.3 * quality.level
+        name = name .. "-" .. quality.name
+        inventory_size = math.floor(inventory_size * multiplier)
+      end
+      if name ~= vehicle.name then add_version(vehicle, name, gun, inventory_size) end
+      for _, own in pairs(gun and qualities or {}) do
+        if own.level > 0 then
+          add_version(vehicle, name .. "-with-" .. own.name, quality_gun(gun, quality, own), inventory_size)
+        end
       end
     end
   end
 end
+add_versions(car)
 
 -- Research. Each add-on works on every jet car once researched; control.lua checks for it.
 
