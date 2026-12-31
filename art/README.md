@@ -25,6 +25,23 @@ That is about 1,400 small renders, roughly 12 minutes on 4 cores when run in par
 Direction 0 is north, going clockwise. `graphics/jet-car-sheets.json` has every
 sheet's frame size, columns and shift.
 
+## Jet Tank
+Made the same way from the game's `data/base/graphics/entity/tank` folder. The tracks
+swing out and lie flat to fly. Hull and tracks are baked into one picture per step, so
+that the turret, which the game draws, stays above both.
+
+    export TANK_DIR=/path/to/tank
+    ALL=$(seq -s, 0 63)
+    for j in id patch twin Ag A0 A1 A2 A3 A4 A5 A6 Am0 Am1 Am2 Am3 Am4 Am5 Am6; do
+      python tank_parts.py $j renders $ALL
+    done
+    python tank_sheets.py ../graphics
+    python tank_icons.py ../graphics 54
+
+About 7 minutes on 4 cores with three jobs in parallel. `graphics/jet-tank-sheets.json`
+has the sizes, shifts and the two nozzle positions. The B, C and `one` jobs are the looks
+that were not picked.
+
 ## Pictures for the mod page
 `python publish.py` puts the finished sheets together into the shortcut icons
 and the README's pictures in `docs/images/`. It needs `CAR_DIR`, but not Blender.

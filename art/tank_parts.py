@@ -18,7 +18,7 @@ def along(pts,step):                       # even steps round a closed outline: 
             d-=l
         o.append((a[0]+(b[0]-a[0])*d/l,a[1]+(b[1]-a[1])*d/l,math.degrees(math.atan2(b[1]-a[1],b[0]-a[0]))))
     return o
-def pod(par,q,y0,y1,z0,z1,wheels,lit,guard=False):
+def pod(par,q,y0,y1,z0,z1,wheels,lit):
     """One track unit round the point (0,0,0). Its outer face looks along q*X."""
     pts=outline(y0,y1,z0,z1,R_-.03); inn=outline(y0,y1,z0,z1,R_-.10)
     v=[(x,*c) for x in(-TW/2,TW/2) for P in(pts,inn) for c in P]; n=len(pts); f=[]
@@ -38,8 +38,6 @@ def pod(par,q,y0,y1,z0,z1,wheels,lit,guard=False):
             if lit and s_==q: torus((x+s_*.05,y,z),r*.62,.026,'glow',ry,par=par,k=8)
     for s_ in(-1,1):
         x=s_*(TW/2+.01); tube((x,y0,(z0+z1)/2+.02),(x,y1,(z0+z1)/2+.02),.022,'rust',par)
-    if guard:                              # painted edge plate, on top when landed and outermost in flight
-        box((0,(y0+y1)/2,max(z0,z1)+R_+.03),(TW*.9,(y1-y0)*.86,.04),'paint',.015,par=par)
 RW=lambda y0,y1,z0,z1,n:[(lerp(y0,y1,i/(n-1)),lerp(z0,z1,i/(n-1)),.215) for i in range(n)]
 def hull(plates=True):
     prof([(-1.2,.25),(1.25,.25),(1.3,.75),(-1.25,.75)],.70,'dark',0)
@@ -60,7 +58,7 @@ def hold():
 def pods_flat(t,sides=(-1,1)):                          # A: whole tracks swing out and lie flat
     for q in sides:
         x=q*lerp(TX,1.17,t); z=lerp(0,.52,t); a=piv((x,.1,z+.32*(1-t)),(0,-q*82*t,0))
-        pod(a,q,RC[0]-.1,FC[0]-.1,0,.04,RW(RC[0]-.1,FC[0]-.1,0,.04,5),t>.3,True)
+        pod(a,q,RC[0]-.1,FC[0]-.1,0,.04,RW(RC[0]-.1,FC[0]-.1,0,.04,5),t>.3)
         for y in(-.75,.1,.95): tube((q*.34,y,.42),(q*lerp(.5,.95,t),y,z),.045,'steel'); tube((q*.34,y+.09,.62),(q*lerp(.5,1.02,t),y+.05,z+.04),.03,'dark')
 def pods_split(t,sides=(-1,1)):                         # B: each track parts in the middle into two pads
     for q in sides:
@@ -107,13 +105,15 @@ def lit_only(fn):
     hold()
     for o in p.new(fn):
         if o.type=='MESH' and not o.data.materials[0].name.startswith('glow'): o.is_holdout=True
-def which(fn):                             # red: painted, green: left side, blue: right side
+def sides(fn,t):                           # which side each track pixel belongs to: green left, blue right
     hold()
-    for q in(-1,1): p.flat(p.new(lambda:fn(1,(q,))),lambda m:(int(m.startswith('paint')),int(q<0),int(q>0)))
-JOBS=dict(id=(ids,1,True),patch=(patch,20),one=(lambda:(hold(),one()),24),twin=(lambda:(hold(),twin()),24),
-  A=(lambda:(hold(),pods_flat(1)),24),B=(lambda:(hold(),pods_split(1)),24),C=(lambda:(hold(),strips()),24),
-  A5=(lambda:(hold(),pods_flat(.5)),24),
-  Ag=(lambda:lit_only(lambda:pods_flat(1)),16),Bg=(lambda:lit_only(lambda:pods_split(1)),16),Cg=(lambda:lit_only(strips),16),
-  Am=(lambda:which(pods_flat),8,True),Bm=(lambda:which(pods_split),8,True))
+    for q in(-1,1): p.flat(p.new(lambda:fn(t,(q,))),lambda m:(0,int(q<0),int(q>0)))
+JOBS=dict(id=(ids,1,True),patch=(patch,20),one=(lambda:(hold(),one()),24),twin=(lambda:(hold(),twin()),24))
+# A folds the whole track, B splits it, C keeps it down. Ag: only the glow. A0..A6: folded to nearly landed. Am0..Am6: sides.
+for n,fn in(('A',pods_flat),('B',pods_split)):
+    JOBS[n+'g']=(lambda fn=fn:lit_only(lambda:fn(1)),16)
+    for i in range(7):
+        JOBS[f'{n}{i}']=(lambda fn=fn,i=i:(hold(),fn(p.U(i))),20); JOBS[f'{n}m{i}']=(lambda fn=fn,i=i:sides(fn,p.U(i)),1,True)
+JOBS['C']=(lambda:(hold(),strips()),24); JOBS['Cg']=(lambda:lit_only(strips),16)
 if __name__=='__main__':
     job,o,d=sys.argv[1:4]; os.makedirs(o,exist_ok=True); j=JOBS[job]; p.go(j[0],'gear',j[1],o+'/'+job,[int(x) for x in d.split(',')],len(j)>2)

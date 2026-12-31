@@ -1,0 +1,106 @@
+{
+ "body": {
+  "width": 270,
+  "height": 216,
+  "columns": 8,
+  "frames": 512,
+  "scale": 0.5,
+  "shift_px": [
+   0.0,
+   -9.5
+  ],
+  "files": [
+   [
+    "jet-tank-body-1.png",
+    2160,
+    6912
+   ],
+   [
+    "jet-tank-body-2.png",
+    2160,
+    6912
+   ]
+  ]
+ },
+ "body-mask": {
+  "width": 208,
+  "height": 167,
+  "columns": 8,
+  "frames": 512,
+  "scale": 0.5,
+  "shift_px": [
+   0.0,
+   -21.25
+  ],
+  "files": [
+   [
+    "jet-tank-body-mask-1.png",
+    1664,
+    5344
+   ],
+   [
+    "jet-tank-body-mask-2.png",
+    1664,
+    5344
+   ]
+  ]
+ },
+ "hull": {
+  "width": 270,
+  "height": 214,
+  "columns": 8,
+  "frames": 64,
+  "scale": 0.5,
+  "shift_px": [
+   0.0,
+   -10.0
+  ],
+  "files": [
+   [
+    "jet-tank-hull.png",
+    2160,
+    1712
+   ]
+  ]
+ },
+ "hull-mask": {
+  "width": 208,
+  "height": 167,
+  "columns": 8,
+  "frames": 64,
+  "scale": 0.5,
+  "shift_px": [
+   0.0,
+   -21.25
+  ],
+  "files": [
+   [
+    "jet-tank-hull-mask.png",
+    1664,
+    1336
+   ]
+  ]
+ },
+ "rings": {
+  "width": 237,
+  "height": 170,
+  "columns": 8,
+  "frames": 64,
+  "scale": 0.5,
+  "shift_px": [
+   0.25,
+   -11.5
+  ],
+  "files": [
+   [
+    "jet-tank-rings.png",
+    1896,
+    1360
+   ]
+  ]
+ },
+ "nozzles": {
+  "x": "0.008 + 0.37*s*cos(a) - 1.80*sin(a)",
+  "y": "-0.241 + 0.262*s*sin(a) + 1.273*cos(a)"
+ }
+}
