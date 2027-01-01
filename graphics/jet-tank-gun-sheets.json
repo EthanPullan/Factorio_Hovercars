@@ -1,0 +1,116 @@
+{
+ "jet-tank-gun": {
+  "width": 272,
+  "height": 215,
+  "columns": 11,
+  "frames": 176,
+  "scale": 0.5,
+  "shift_px": [
+   0.0,
+   -57.25
+  ],
+  "files": [
+   [
+    "jet-tank-gun-1.png",
+    2992,
+    3440
+   ],
+   [
+    "jet-tank-gun-2.png",
+    2992,
+    3440
+   ],
+   [
+    "jet-tank-gun-3.png",
+    2992,
+    3440
+   ],
+   [
+    "jet-tank-gun-4.png",
+    2992,
+    3440
+   ]
+  ]
+ },
+ "jet-tank-gun-shadow": {
+  "width": 309,
+  "height": 194,
+  "columns": 11,
+  "frames": 176,
+  "scale": 0.5,
+  "shift_px": [
+   94.25,
+   6.0
+  ],
+  "files": [
+   [
+    "jet-tank-gun-shadow-1.png",
+    3399,
+    3104
+   ],
+   [
+    "jet-tank-gun-shadow-2.png",
+    3399,
+    3104
+   ],
+   [
+    "jet-tank-gun-shadow-3.png",
+    3399,
+    3104
+   ],
+   [
+    "jet-tank-gun-shadow-4.png",
+    3399,
+    3104
+   ]
+  ]
+ },
+ "jet-tank-gun-flash": {
+  "width": 224,
+  "height": 288,
+  "columns": 4,
+  "frames": 12,
+  "ticks_per_frame": 2,
+  "scale": 0.5,
+  "anchor_px": [
+   112,
+   232
+  ]
+ },
+ "jet-tank-gun-smoke": {
+  "width": 256,
+  "height": 320,
+  "columns": 8,
+  "frames": 32,
+  "ticks_per_frame": 4,
+  "scale": 0.5,
+  "anchor_px": [
+   128,
+   276
+  ]
+ },
+ "jet-tank-gun-dust": {
+  "width": 352,
+  "height": 256,
+  "columns": 8,
+  "frames": 24,
+  "ticks_per_frame": 3,
+  "scale": 1.0,
+  "anchor_px": [
+   176,
+   128
+  ]
+ },
+ "muzzle": {
+  "x": "0.008 + 2.02*sin(a)",
+  "y": "-1.926 - 1.429*cos(a)",
+  "along": [
+   "0.899*sin(a)",
+   "-0.310 - 0.635*cos(a)"
+  ],
+  "pull_back": {
+   "flash": 0.55,
+   "smoke": 0.2
+  }
+ }
+}

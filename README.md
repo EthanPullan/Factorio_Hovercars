@@ -25,6 +25,21 @@ The recipe is mech armor's ingredients plus a car.
 
 ![The same car with six different exhausts, one for each kind of fuel](docs/images/exhausts.png)
 
+## Jet tank
+
+The same flight for the tank, for after the spidertron.
+
+- **Six weapons at once:** next to its cannon, combat shotgun and flamethrower, add a railgun and a tesla gun in its window. Research adds artillery: a long gun that rises out of the turret to fire, only when parked.
+- **Tough:** 4000 health and the tank's own resistances.
+- **Siege mode:** while parked, it drops steel walls around its tracks, takes 25% less damage and recharges its shields twice as fast. With artillery, it also explores the map in range.
+- **Built to fight, not to haul:** 20 slots, and a 10x6 equipment grid like the spidertron.
+- **Refuels itself:** when its fuel slot runs low, it takes more out of its trunk.
+- **Longer reach:** its cannon has a range of 40, against the tank's 30.
+- **Slower than the jet car:** about 75 km/h on coal, against 105.
+- **Shares the jet car's upgrades:** research each one once.
+
+The recipe is mech armor's ingredients plus 200 tungsten plates and a tank. An added gun of better quality than the tank keeps its longer range only when it fires on its own.
+
 ## Research
 
 | Research | What it adds | Also needs | Units |
@@ -39,8 +54,12 @@ The recipe is mech armor's ingredients plus a car.
 | **Fusion drive** | No fuel needed, and as fast as the best fuel; still burns other fuel you put in. Also gives the equipment grid 2.5 MW, more with quality, without taking up space | Portable fusion reactor | 2000 |
 | **Auto retreat** | An empty car flies home, or to the spawn point, when badly damaged | Remote control | 1000 |
 | **Engine tuning** | 3.5% more top speed for each level, without end | Auto retreat, storm charging, tungsten plating | 1000, doubling each level |
+| **Brakes** | 40% more braking for each of 5 levels | Braking force 2 | 500, and 500 more each level |
+| **Jet tank** | The tank itself | Tank, spidertron, metallurgic science pack | 10000 |
+| **Jet tank artillery** | Artillery on every jet tank; only fires when parked | Jet tank, artillery | 5000 |
+| **Jet tank acid resistance** | Each level stops a fifth of the acid damage that still gets through, without end | Jet tank, agricultural science pack | 1000, doubling each level |
 
-Every upgrade needs the jet car first, and applies to all your jet cars once researched.
+Every upgrade needs the jet car first, and applies to all your jet cars and jet tanks once researched.
 
 ## Try it from this repo
 

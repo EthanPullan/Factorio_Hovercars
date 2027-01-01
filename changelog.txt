@@ -1,4 +1,37 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.13.0
+Date: 2027-01-01
+  Features:
+    - New research, 5 levels: better brakes for the jet car and the jet tank, 40% more for each level.
+    - New endless research: acid resistance for the jet tank. Each level stops a fifth of the acid damage that still gets through.
+    - The game's Bonuses window also shows both.
+  Bugfixes:
+    - The jet tank's artillery had the same icon as its cannon.
+---------------------------------------------------------------------------------------------------
+Version: 0.12.0
+Date: 2026-12-31
+  Features:
+    - Siege mode for the jet tank. While parked it takes 25% less damage of every kind and its shields recharge twice as fast. With artillery, it also explores the map in range. Steel walls around its tracks show it.
+    - The jet tank takes fuel out of its trunk when its fuel slot runs low.
+  Changes:
+    - The jet tank has 20 slots instead of 80. What no longer fits in placed tanks is put in steel chests next to them.
+    - The jet tank's cannon has a range of 40 instead of 30.
+---------------------------------------------------------------------------------------------------
+Version: 0.11.0
+Date: 2026-12-31
+  Features:
+    - The jet tank's artillery is a long gun that rises out of the turret to fire, with recoil, a flash, smoke and dust. The first shot waits half a second for it.
+  Changes:
+    - The jet tank's automatic artillery aims as fast as its turret turns.
+---------------------------------------------------------------------------------------------------
+Version: 0.10.0
+Date: 2026-12-31
+  Major Features:
+    - The jet tank: a flying tank for after the spidertron, with 4000 health, 80 slots and the spidertron's 10x6 equipment grid.
+    - Besides its cannon, combat shotgun and flamethrower, it can carry a railgun and a tesla gun at the same time.
+    - All the jet car's upgrades also work on the jet tank.
+    - Jet tank artillery research puts artillery on every jet tank. It only fires when parked.
+---------------------------------------------------------------------------------------------------
 Version: 0.9.16
 Date: 2026-12-31
   Graphics:
