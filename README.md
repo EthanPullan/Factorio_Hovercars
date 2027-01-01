@@ -54,8 +54,10 @@ The recipe is mech armor's ingredients plus 200 tungsten plates and a tank. An a
 | **Fusion drive** | No fuel needed, and as fast as the best fuel; still burns other fuel you put in. Also gives the equipment grid 2.5 MW, more with quality, without taking up space | Portable fusion reactor | 2000 |
 | **Auto retreat** | An empty car flies home, or to the spawn point, when badly damaged | Remote control | 1000 |
 | **Engine tuning** | 3.5% more top speed for each level, without end | Auto retreat, storm charging, tungsten plating | 1000, doubling each level |
+| **Brakes** | 40% more braking for each of 5 levels | Braking force 2 | 500, and 500 more each level |
 | **Jet tank** | The tank itself | Tank, spidertron, metallurgic science pack | 10000 |
 | **Jet tank artillery** | Artillery on every jet tank; only fires when parked | Jet tank, artillery | 5000 |
+| **Jet tank acid resistance** | Each level stops a fifth of the acid damage that still gets through, without end | Jet tank, agricultural science pack | 1000, doubling each level |
 
 Every upgrade needs the jet car first, and applies to all your jet cars and jet tanks once researched.
 

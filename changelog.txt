@@ -1,4 +1,13 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.13.0
+Date: 2027-01-01
+  Features:
+    - New research, 5 levels: better brakes for the jet car and the jet tank, 40% more for each level.
+    - New endless research: acid resistance for the jet tank. Each level stops a fifth of the acid damage that still gets through.
+    - The game's Bonuses window also shows both.
+  Bugfixes:
+    - The jet tank's artillery had the same icon as its cannon.
+---------------------------------------------------------------------------------------------------
 Version: 0.12.0
 Date: 2026-12-31
   Features:

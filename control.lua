@@ -109,6 +109,7 @@ local TANK_GUNS = {
 --   gun_shadow: the animation of the gun's shadow, if it has one of its own
 --   siege: whether it has a siege mode when parked
 --   refuels: whether it takes fuel out of its trunk
+--   acid_research: whether the acid resistance research works on it
 --   version: what the names of the versions with added guns or quality start with
 --   pilot: the hidden spidertron for the remote
 --   ground: the vehicle that must fit where this one lands
@@ -137,6 +138,7 @@ local KINDS = {
     shadow = {x = 0.6, y = 0.9},
     siege = true,
     refuels = true,
+    acid_research = true,
     gun_shadow = "jet-tank-gun-shadow",
     version = "jet-tank-flying",
     pilot = "jet-tank-pilot",
@@ -232,6 +234,10 @@ local HINT_TICKS = 60 -- how often at most to say that a gun needs a parked vehi
 local SPEED_PER_LEVEL = 0.1 -- extra top speed for each quality level
 local TUNING_TECHNOLOGY = "jet-car-engine-tuning"
 local SPEED_PER_TUNING = 0.035 -- extra top speed for each level of that research
+local BRAKING_TECHNOLOGY = "jet-car-braking"
+local BRAKES_PER_LEVEL = 0.4 -- extra braking for each level of that research
+local ACID_TECHNOLOGY = "jet-tank-acid-resistance"
+local ACID_PER_LEVEL = 0.2 -- share that each level stops of the acid damage still left
 
 local CHEST = "steel-chest" -- for what no longer fits in a smaller trunk
 
@@ -935,9 +941,42 @@ end)
 
 -- Engine
 
+-- How many levels of a research are done.
+local function levels(force, name)
+  local technology = force.technologies[name]
+  -- The level is the one to research next, starting at 1, until the last one is done.
+  return technology.level - (technology.researched and 0 or 1)
+end
+
 local function tuning_bonus(force)
-  -- The level is the one to research next, starting at 1.
-  return SPEED_PER_TUNING * (force.technologies[TUNING_TECHNOLOGY].level - 1)
+  return SPEED_PER_TUNING * levels(force, TUNING_TECHNOLOGY)
+end
+
+local function braking_bonus(force)
+  return BRAKES_PER_LEVEL * levels(force, BRAKING_TECHNOLOGY)
+end
+
+-- The share of acid damage that the research stops, which never gets to all of it.
+local function acid_bonus(force)
+  return 1 - (1 - ACID_PER_LEVEL) ^ levels(force, ACID_TECHNOLOGY)
+end
+
+-- A vehicle's brakes are fixed in its prototype, so this slows it down further, in
+-- proportion to what the game's own brakes did in the last tick.
+local function brake(mount)
+  local car = mount.car
+  local speed, before = car.speed, mount.speed or 0
+  local acceleration, pressed = defines.riding.acceleration, car.riding_state.acceleration
+  local braking = pressed == acceleration.braking
+    or pressed == acceleration.reversing and speed > 0
+    or pressed == acceleration.accelerating and speed < 0
+  local lost = math.abs(before) - math.abs(speed)
+  if braking and lost > 0 and before * speed > 0 then
+    local left = math.max(0, math.abs(speed) - lost * braking_bonus(car.force))
+    speed = speed > 0 and left or -left
+    car.speed = speed
+  end
+  mount.speed = speed
 end
 
 -- Top speed compared to a normal quality car without engine tuning.
@@ -1145,6 +1184,8 @@ script.on_event(defines.events.on_entity_damaged, function(event)
   local taken = 1 -- share of the damage that still counts
   if event.damage_type.name == "physical" and is_researched(car.force, PLATING_TECHNOLOGY) then
     taken = 1 - PLATING
+  elseif event.damage_type.name == "acid" and kind_of(car).acid_research then
+    taken = 1 - acid_bonus(car.force)
   end
   if in_siege_mode(mount) then taken = taken * (1 - SIEGE_HARDENING) end
   local before = mount.health or event.final_health
@@ -1696,6 +1737,7 @@ script.on_event(defines.events.on_tick, function(event)
       check_retreat(mount)
       follow_pilot(mount)
       if mount.route then follow_route(mount) end
+      brake(mount)
       local checking = (event.tick + id) % CHECK_TICKS == 0
       if checking then
         set_speed(car)
@@ -1771,8 +1813,15 @@ end
 local function show_bonus(player)
   local relative = player.gui.relative
   if relative[BONUS] then relative[BONUS].destroy() end
-  local bonus = tuning_bonus(player.force)
-  if bonus == 0 then return end
+  local bonuses = {}
+  for _, bonus in ipairs({
+    {"jet-car-gui.speed-bonus", tuning_bonus(player.force)},
+    {"jet-car-gui.braking-bonus", braking_bonus(player.force)},
+    {"jet-car-gui.acid-bonus", acid_bonus(player.force)}
+  }) do
+    if bonus[2] > 0 then table.insert(bonuses, {bonus[1], string.format("%.4g", bonus[2] * 100)}) end
+  end
+  if not bonuses[1] then return end
   local block = relative.add{
     type = "frame",
     name = BONUS,
@@ -1785,7 +1834,7 @@ local function show_bonus(player)
   }
   block.add{type = "sprite", sprite = "item/jet-car"}
   block.add{type = "label", caption = {"jet-car-gui.vehicles"}, style = "caption_label"}
-  block.add{type = "label", caption = {"jet-car-gui.speed-bonus", string.format("%g", bonus * 100)}}
+  for _, caption in ipairs(bonuses) do block.add{type = "label", caption = caption} end
 end
 
 script.on_event(defines.events.on_gui_opened, function(event)

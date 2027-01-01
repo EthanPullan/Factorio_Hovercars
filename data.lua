@@ -293,6 +293,9 @@ split_off_shadow(tank)
 local tank_artillery = table.deepcopy(data.raw["gun"]["artillery-wagon-cannon"])
 tank_artillery.name = "jet-tank-artillery"
 tank_artillery.localised_name = {"item-name.artillery-wagon-cannon"}
+-- The game's own gun has the same icon as the tank's cannon.
+tank_artillery.icon = data.raw["item"]["artillery-turret"].icon
+tank_artillery.icon_size = data.raw["item"]["artillery-turret"].icon_size
 tank_artillery.attack_parameters.warmup = 30 -- ARTILLERY_WARMUP in control.lua
 tank_artillery.attack_parameters.cooldown = tank_artillery.attack_parameters.cooldown - 30
 
@@ -440,6 +443,7 @@ end
 -- `packs` are the science packs to use; the jet car's own are added where missing.
 local function add_on(name, needs, corner_name, count, packs)
   local corner = data.raw["technology"][corner_name]
+  if corner.icons then corner = corner.icons[1] end
   local ingredients = table.deepcopy(packs)
   local has_pack = {}
   for _, pack in pairs(ingredients) do has_pack[pack[1]] = true end
@@ -482,6 +486,12 @@ tuning.prerequisites = {"jet-car-retreat", "jet-car-storm-charging", "jet-car-pl
 tuning.unit.count_formula = "2^(L-1)*1000"
 tuning.max_level = "infinite"
 tuning.upgrade = true
+
+add_on("jet-car-braking", "braking-force-2", "braking-force-2", nil, {})
+local braking = data.raw["technology"]["jet-car-braking"]
+braking.unit.count_formula = "500*L"
+braking.max_level = 5
+braking.upgrade = true
 
 -- The jet tank itself, for after the spidertron, and its own artillery upgrade. It shares all
 -- the jet car's upgrades.
@@ -526,6 +536,23 @@ data:extend({{
   prerequisites = {"jet-tank", "artillery"},
   effects = {note("jet-tank-artillery", artillery_technology.icon, artillery_technology.icon_size, tank_item)},
   unit = {count = 5000, ingredients = table.deepcopy(tank_technology.unit.ingredients), time = 60}
+}})
+
+-- Acid resistance never ends, like engine tuning. The tank's own packs already have both the
+-- agricultural one (from the spidertron) and the metallurgic one.
+local acid = {icon = data.raw["fluid"]["sulfuric-acid"].icon, icon_size = data.raw["fluid"]["sulfuric-acid"].icon_size or 64}
+data:extend({{
+  type = "technology",
+  name = "jet-tank-acid-resistance",
+  icons = {
+    {icon = tank_technology.icon, icon_size = tank_technology.icon_size},
+    {icon = acid.icon, icon_size = acid.icon_size, scale = 64 / acid.icon_size, shift = {32, 32}}
+  },
+  prerequisites = {"jet-tank", "agricultural-science-pack"},
+  effects = {note("jet-tank-acid-resistance", acid.icon, acid.icon_size, tank_item)},
+  unit = {count_formula = "2^(L-1)*1000", ingredients = table.deepcopy(tank_technology.unit.ingredients), time = 60},
+  max_level = "infinite",
+  upgrade = true
 }})
 
 -- Autonomous targeting: base game gun turrets, invisible and untouchable, that
